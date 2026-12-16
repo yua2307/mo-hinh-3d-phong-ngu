@@ -1,0 +1,925 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>Mô hình 3D phòng ngủ</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: #e8dccb; color: #f3ead9;
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+  }
+  #scene { position: fixed; inset: 0; touch-action: none; }
+  #scene canvas { display: block; }
+
+  .chip {
+    position: fixed; z-index: 10;
+    background: rgba(43, 29, 20, .82);
+    border: 1px solid rgba(243, 234, 217, .16);
+    border-radius: 14px;
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 10px 30px rgba(60, 35, 15, .35);
+  }
+  #title { top: 14px; left: 14px; padding: 12px 16px 11px; max-width: min(360px, calc(100vw - 28px)); }
+  #title h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: .01em; }
+  #title p { margin: 5px 0 0; font-size: 12.5px; line-height: 1.55; color: #e3d2b6; }
+  #title p b { color: #f0b27a; font-weight: 700; }
+
+  #toggles { top: 14px; right: 14px; padding: 6px; display: flex; gap: 4px; }
+  #views {
+    left: 50%; transform: translateX(-50%);
+    bottom: calc(16px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    padding: 6px; display: flex; gap: 4px; align-items: center;
+    max-width: calc(100vw - 20px); flex-wrap: wrap; justify-content: center;
+  }
+  button {
+    font: inherit; font-size: 13.5px; font-weight: 500;
+    color: #efe0c6; background: transparent; border: 0; cursor: pointer;
+    min-height: 40px; padding: 8px 14px; border-radius: 10px;
+    white-space: nowrap; transition: background .18s, color .18s;
+  }
+  button:hover { background: rgba(243,234,217,.12); }
+  button.active { background: #b3542e; color: #fff4e4; font-weight: 600; }
+  button:focus-visible { outline: 2px solid #f0b27a; outline-offset: 2px; }
+  .sep { width: 1px; align-self: stretch; margin: 6px 2px; background: rgba(243,234,217,.18); }
+
+  #hint {
+    position: fixed; z-index: 9; left: 50%; transform: translateX(-50%);
+    bottom: calc(74px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    font-size: 12px; color: #fff3df;
+    background: rgba(43,29,20,.62); padding: 5px 12px; border-radius: 999px;
+    pointer-events: none; white-space: nowrap;
+    transition: opacity .6s;
+  }
+  #hint.gone { opacity: 0; }
+
+  #err {
+    position: fixed; z-index: 50; inset: auto 14px 90px 14px; display: none;
+    background: #5a1f16; color: #ffe9e2; border-radius: 12px; padding: 12px 16px;
+    font-size: 13px; line-height: 1.5;
+  }
+  @media (max-width: 640px) {
+    #title { padding: 10px 13px 9px; }
+    #title h1 { font-size: 15px; }
+    #title p { display: none; }
+    #toggles { top: auto; bottom: calc(122px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))); right: 10px; flex-direction: column; }
+    #hint { bottom: calc(76px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))); font-size: 11.5px; }
+    #views { padding: 5px; gap: 2px; flex-wrap: nowrap; }
+    #views .sep { display: none; }
+    button { padding: 8px 9px; font-size: 12.5px; }
+  }
+</style>
+</head>
+<body>
+<div id="scene"></div>
+
+<header class="chip" id="title">
+  <h1>Phòng ngủ — gỗ nâu &amp; cam đất</h1>
+  <p><b>A</b> giường dưới máy lạnh · <b>C</b> bàn + kệ sách sát góc cửa sổ · <b>D</b> TV giá easel đối diện giường · <b>B</b> cửa ra vào</p>
+</header>
+
+<nav class="chip" id="toggles" aria-label="Tuỳ chọn hiển thị">
+  <button id="btn-day" type="button" aria-pressed="false">Buổi tối</button>
+  <button id="btn-spin" type="button" aria-pressed="false">Tự xoay</button>
+  <button id="btn-labels" type="button" class="active" aria-pressed="true">Nhãn góc</button>
+</nav>
+
+<div id="hint">Kéo để xoay · Cuộn / chụm để zoom</div>
+
+<nav class="chip" id="views" aria-label="Góc nhìn">
+  <button type="button" data-view="overview" class="active">Toàn cảnh</button>
+  <div class="sep"></div>
+  <button type="button" data-view="A">Góc A</button>
+  <button type="button" data-view="B">Góc B</button>
+  <button type="button" data-view="C">Góc C</button>
+  <button type="button" data-view="D">Góc D</button>
+  <div class="sep"></div>
+  <button type="button" data-view="top">Trên cao</button>
+</nav>
+
+<div id="err" role="alert"></div>
+
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE_NS from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+const THREE = Object.assign({}, THREE_NS, { OrbitControls, RoundedBoxGeometry, RoomEnvironment });
+(function () {
+  "use strict";
+  var errBox = document.getElementById("err");
+  function showErr(msg) { errBox.style.display = "block"; errBox.textContent = "Có lỗi khi dựng mô hình: " + msg; }
+  window.addEventListener("error", function (e) { showErr(e.message || "không rõ"); });
+  window.addEventListener("unhandledrejection", function (e) { showErr(String(e.reason || "không rõ")); });
+
+  setTimeout(init, 30);
+  function init() {
+
+  /* ---------- Kích thước phòng (mét) ----------
+     X: trái(-) → phải(+)   Z: cuối phòng(-) → gần(+)   Y: cao
+     A = cuối-phải (máy lạnh, đầu giường)   C = cuối-trái (cửa sổ, bàn)
+     B = gần-trái (cửa ra vào)              D = gần-phải (TV easel)   */
+  var W = 4.4, D = 5.2, H = 2.9;
+  var X0 = -W / 2, X1 = W / 2, Z0 = -D / 2, Z1 = D / 2;
+
+  var container = document.getElementById("scene");
+  var renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.1;
+  container.appendChild(renderer.domElement);
+
+  var scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xe8dccb);
+  scene.fog = new THREE.Fog(0xe8dccb, 18, 42);
+
+  var pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
+
+  var camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.1, 90);
+  camera.position.set(-6.0, 4.7, 7.0);
+
+  var controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.target.set(0.15, 0.65, -0.35);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.minDistance = 0.7;
+  controls.maxDistance = 16;
+  controls.maxPolarAngle = Math.PI * 0.52;
+  controls.autoRotateSpeed = 1.1;
+
+  /* ---------- Canvas texture helpers ---------- */
+  function canvasTex(w, h, draw) {
+    var c = document.createElement("canvas"); c.width = w; c.height = h;
+    draw(c.getContext("2d"), w, h);
+    var t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    return t;
+  }
+
+  /* Sàn gạch xám vân đá */
+  var floorTex = canvasTex(512, 512, function (g) {
+    g.fillStyle = "#b9b2aa"; g.fillRect(0, 0, 512, 512);
+    for (var i = 0; i < 5200; i++) {
+      var v = 158 + Math.random() * 52 | 0;
+      g.fillStyle = "rgba(" + v + "," + (v - 6) + "," + (v - 14) + ",.28)";
+      g.fillRect(Math.random() * 512, Math.random() * 512, 3, 2);
+    }
+    for (var s = 0; s < 26; s++) {           // vân đá
+      g.strokeStyle = "rgba(232,226,216," + (0.16 + Math.random() * 0.3) + ")";
+      g.lineWidth = 0.8 + Math.random() * 1.8;
+      var x = Math.random() * 512, y = Math.random() * 512;
+      g.beginPath(); g.moveTo(x, y);
+      g.bezierCurveTo(x + 70, y + 26, x + 130, y - 18, x + 220, y + 40);
+      g.stroke();
+    }
+    g.strokeStyle = "#97908a"; g.lineWidth = 4;
+    for (var k = 0; k <= 2; k++) {
+      g.beginPath(); g.moveTo(k * 256, 0); g.lineTo(k * 256, 512); g.stroke();
+      g.beginPath(); g.moveTo(0, k * 256); g.lineTo(512, k * 256); g.stroke();
+    }
+  });
+  floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
+  floorTex.repeat.set(2.2, 2.6);
+
+  function woodTex(base, streak, hi) {
+    return canvasTex(256, 256, function (g) {
+      g.fillStyle = base; g.fillRect(0, 0, 256, 256);
+      for (var i = 0; i < 58; i++) {
+        g.strokeStyle = Math.random() < 0.72 ? streak : hi;
+        g.globalAlpha = 0.1 + Math.random() * 0.26;
+        g.lineWidth = 0.8 + Math.random() * 3.2;
+        var y = Math.random() * 256;
+        g.beginPath(); g.moveTo(0, y);
+        g.bezierCurveTo(80, y + (Math.random() * 9 - 4.5), 170, y + (Math.random() * 9 - 4.5), 256, y);
+        g.stroke();
+      }
+      g.globalAlpha = 1;
+    });
+  }
+  var walnutTex = woodTex("#6e4526", "#452712", "#96683c");   // gỗ nâu đậm
+  var medWoodTex = woodTex("#8a5a33", "#5d3a1e", "#b07f4c");  // gỗ nâu vừa
+
+  /* Thảm cói be dệt */
+  var rugTex = canvasTex(384, 512, function (g, w, h) {
+    g.fillStyle = "#c9ab7d"; g.fillRect(0, 0, w, h);
+    for (var y = 0; y < h; y += 5) {
+      for (var x = 0; x < w; x += 10) {
+        g.fillStyle = ((x / 10 + y / 5) % 2) ? "rgba(122,90,52,.30)" : "rgba(255,242,214,.22)";
+        g.fillRect(x + ((y / 5) % 2) * 5, y, 9, 3);
+      }
+    }
+    g.strokeStyle = "#9a7648"; g.lineWidth = 12; g.strokeRect(6, 6, w - 12, h - 12);
+  });
+
+  var duvetTex = canvasTex(256, 256, function (g) {
+    g.fillStyle = "#f0e4cf"; g.fillRect(0, 0, 256, 256);
+    for (var i = 0; i < 2400; i++) {
+      g.fillStyle = Math.random() < .5 ? "rgba(196,170,132,.16)" : "rgba(255,252,242,.22)";
+      g.fillRect(Math.random() * 256, Math.random() * 256, 3, 1.5);
+    }
+  });
+  duvetTex.wrapS = duvetTex.wrapT = THREE.RepeatWrapping; duvetTex.repeat.set(2, 2);
+
+  var throwTex = canvasTex(256, 256, function (g) {
+    g.fillStyle = "#96431f"; g.fillRect(0, 0, 256, 256);
+    for (var y = 0; y < 256; y += 7) {
+      g.fillStyle = (y / 7) % 2 ? "rgba(74,28,10,.34)" : "rgba(255,190,140,.10)";
+      g.fillRect(0, y, 256, 3);
+    }
+  });
+  throwTex.wrapS = throwTex.wrapT = THREE.RepeatWrapping; throwTex.repeat.set(3, 2);
+
+  /* 3 tranh khung gỗ tường phải — trừu tượng cam đất / be / nâu */
+  var artBigTex = canvasTex(480, 640, function (g, w, h) {
+    g.fillStyle = "#efe3d0"; g.fillRect(0, 0, w, h);
+    g.fillStyle = "#c96a35";
+    g.beginPath();
+    g.moveTo(w * .14, h * .9); g.lineTo(w * .14, h * .34);
+    g.arc(w * .5, h * .34, w * .36, Math.PI, 0);
+    g.lineTo(w * .86, h * .9); g.closePath(); g.fill();
+    g.fillStyle = "#8a4a24";
+    g.beginPath(); g.arc(w * .68, h * .3, w * .24, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "#f4ead6";
+    g.beginPath(); g.arc(w * .46, h * .56, w * .2, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "#2e2a26";
+    g.beginPath();
+    g.moveTo(w * .62, h * .9); g.lineTo(w * .62, h * .62);
+    g.arc(w * .74, h * .62, w * .12, Math.PI, 0);
+    g.lineTo(w * .86, h * .9); g.closePath(); g.fill();
+  });
+  var artGeoTex = canvasTex(400, 400, function (g, w, h) {
+    g.fillStyle = "#f0e6d4"; g.fillRect(0, 0, w, h);
+    var n = 4, cell = w / n;
+    for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) {
+      if ((r + c) % 2 === 0) {
+        g.fillStyle = (r % 2) ? "#8a5a33" : "#b3542e";
+        g.fillRect(c * cell + 7, r * cell + 7, cell - 14, cell - 14);
+      } else {
+        g.strokeStyle = "#a98a63"; g.lineWidth = 5;
+        g.strokeRect(c * cell + 12, r * cell + 12, cell - 24, cell - 24);
+      }
+    }
+  });
+  var artArchTex = canvasTex(400, 400, function (g, w, h) {
+    g.fillStyle = "#f0e6d4"; g.fillRect(0, 0, w, h);
+    g.fillStyle = "#cbb493";
+    g.beginPath(); g.arc(w * .5, h * .46, w * .3, Math.PI, 0); g.closePath(); g.fill();
+    g.fillStyle = "#7a4a26";
+    g.beginPath(); g.arc(w * .5, h * .82, w * .3, Math.PI, 0); g.closePath(); g.fill();
+    g.fillStyle = "#b3542e";
+    g.beginPath(); g.arc(w * .5, h * .46, w * .13, 0, Math.PI * 2); g.fill();
+  });
+
+  var tvTex = canvasTex(640, 360, function (g, w, h) {
+    var grad = g.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, "#33415e"); grad.addColorStop(.55, "#c96f3b"); grad.addColorStop(1, "#eebd7d");
+    g.fillStyle = grad; g.fillRect(0, 0, w, h);
+    g.fillStyle = "#ffe9c4"; g.beginPath(); g.arc(w * .68, h * .56, 34, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "#26334e";
+    g.beginPath(); g.moveTo(0, h); g.lineTo(w * .22, h * .52); g.lineTo(w * .42, h); g.fill();
+    g.fillStyle = "#1a2438";
+    g.beginPath(); g.moveTo(w * .3, h); g.lineTo(w * .58, h * .44); g.lineTo(w * .85, h); g.fill();
+    g.fillStyle = "#121a2a";
+    g.beginPath(); g.moveTo(w * .62, h); g.lineTo(w * .88, h * .6); g.lineTo(w, h * .78); g.lineTo(w, h); g.fill();
+  });
+
+  var monitorTex = canvasTex(512, 320, function (g, w, h) {
+    g.fillStyle = "#1d2431"; g.fillRect(0, 0, w, h);
+    g.fillStyle = "#151b27"; g.fillRect(0, 0, 92, h);
+    var cols = ["#8fbf6f", "#e0a458", "#7aa2c9", "#c97b84", "#9db2c8", "#5f7a94"];
+    for (var r = 0; r < 15; r++) {
+      var x = 112 + (r % 4) * 22, y = 22 + r * 19;
+      for (var s = 0; s < 3 + (r * 7) % 4; s++) {
+        var len = 34 + ((r * 37 + s * 53) % 70);
+        g.fillStyle = cols[(r + s) % cols.length];
+        g.globalAlpha = .85;
+        g.fillRect(x, y, len, 8);
+        x += len + 12;
+        if (x > w - 50) break;
+      }
+    }
+    g.globalAlpha = 1;
+    for (var i = 0; i < 8; i++) { g.fillStyle = i === 1 ? "#b3542e" : "#33415c"; g.fillRect(14, 20 + i * 34, 64, 10); }
+  });
+
+  /* Kính cửa sổ: xanh cây + song ngang vàng nâu */
+  var windowTex = canvasTex(384, 384, function (g, w, h) {
+    var grad = g.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, "#7d9070"); grad.addColorStop(.55, "#5d7355"); grad.addColorStop(1, "#43563d");
+    g.fillStyle = grad; g.fillRect(0, 0, w, h);
+    for (var i = 0; i < 90; i++) {
+      g.fillStyle = "rgba(" + (52 + Math.random() * 60 | 0) + "," + (86 + Math.random() * 60 | 0) + ",52,.5)";
+      g.beginPath();
+      g.arc(Math.random() * w, Math.random() * h, 12 + Math.random() * 30, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.fillStyle = "rgba(255,240,205,.16)"; g.fillRect(0, 0, w, h * .3);
+    for (var y = 18; y < h; y += 34) {
+      g.fillStyle = "rgba(196,150,84,.85)"; g.fillRect(0, y, w, 4);
+      g.fillStyle = "rgba(40,34,22,.35)"; g.fillRect(0, y + 4, w, 3);
+    }
+  });
+
+  /* ---------- Vật liệu & helper dựng hình ---------- */
+  function M(color, rough, metal, extra) {
+    var o = { color: color, roughness: rough == null ? 0.85 : rough, metalness: metal || 0 };
+    if (extra) for (var k in extra) o[k] = extra[k];
+    return new THREE.MeshStandardMaterial(o);
+  }
+  var MAT = {
+    wall: M(0xf3e9da, 0.96), ceil: M(0xf8f2e7, 0.98), skirt: M(0xe6d9c3, 0.9),
+    black: M(0x201d1b, 0.5, 0.3), darkMetal: M(0x2e2a27, 0.38, 0.65),
+    brass: M(0xc9974f, 0.32, 0.85),
+    white: M(0xf7f3ec, 0.6), acWhite: M(0xf0f1ee, 0.45),
+    walnut: M(0xffffff, 0.72, 0, { map: walnutTex }),
+    medWood: M(0xffffff, 0.75, 0, { map: medWoodTex }),
+    mattress: M(0xf5eddc, 0.95), duvet: M(0xffffff, 0.98, 0, { map: duvetTex }),
+    pillow: M(0xf8f1e1, 0.98), pillowBeige: M(0xe7d6b8, 0.98),
+    throw: M(0xffffff, 0.98, 0, { map: throwTex }),
+    terra: M(0x96431f, 0.95),
+    roman: M(0xdcc5a2, 0.98, 0, { side: THREE.DoubleSide }),
+    leather: M(0x9c5a30, 0.62), leatherDark: M(0x7e4622, 0.66),
+    candle: M(0xf6ead2, 0.7)
+  };
+  var BOOK_COLORS = [0x8a4a26, 0xe7d6b8, 0x5d6e52, 0xb3542e, 0x51606e, 0xd9c6a8, 0x7a3b2e];
+
+  var room = new THREE.Group(); scene.add(room);
+  function add(mesh, x, y, z, parent) {
+    mesh.position.set(x || 0, y || 0, z || 0);
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    (parent || room).add(mesh);
+    return mesh;
+  }
+  function box(w, h, d, mat, x, y, z, parent) {
+    return add(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat), x, y, z, parent);
+  }
+  function rbox(w, h, d, r, mat, x, y, z, parent) {
+    return add(new THREE.Mesh(new THREE.RoundedBoxGeometry(w, h, d, 3, r), mat), x, y, z, parent);
+  }
+  function cyl(rt, rb, h, mat, x, y, z, parent, seg) {
+    return add(new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg || 24), mat), x, y, z, parent);
+  }
+  function plane(w, h, mat, x, y, z, parent) {
+    var m = add(new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat), x, y, z, parent);
+    m.castShadow = false;
+    return m;
+  }
+  /* Thanh tròn nối 2 điểm — chân easel, tay đèn, chân đèn cầu */
+  function tube(x1, y1, z1, x2, y2, z2, r, mat, parent) {
+    var a = new THREE.Vector3(x1, y1, z1), b = new THREE.Vector3(x2, y2, z2);
+    var len = a.distanceTo(b);
+    var m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 12), mat);
+    m.position.copy(a).add(b).multiplyScalar(0.5);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+    m.castShadow = true; m.receiveShadow = true;
+    (parent || room).add(m);
+    return m;
+  }
+  function book(w, h, d, x, y, z, parent, rotY) {
+    var b = box(w, h, d, M(BOOK_COLORS[Math.random() * BOOK_COLORS.length | 0], 0.9), x, y, z, parent);
+    if (rotY) b.rotation.y = rotY;
+    return b;
+  }
+  var flameMat = new THREE.MeshBasicMaterial({ color: 0xffc46b });
+  function candle(x, y, z, parent, scale) {
+    var s = scale || 1;
+    cyl(0.032 * s, 0.034 * s, 0.075 * s, MAT.candle, x, y + 0.038 * s, z, parent, 18);
+    var f = add(new THREE.Mesh(new THREE.SphereGeometry(0.013 * s, 10, 8), flameMat), x, y + 0.09 * s, z, parent);
+    f.scale.y = 1.7; f.castShadow = false;
+  }
+
+  /* ---------- Sàn & nền ngoài (kiểu mô hình nhà búp bê) ---------- */
+  var groundMat = M(0xded0bc, 1);
+  var ground = plane(70, 70, groundMat, 0, -0.15, 0, scene);
+  ground.rotation.x = -Math.PI / 2;
+  box(W + 0.26, 0.15, D + 0.26, M(0x847a6c, 0.95), 0, -0.075, 0);
+  var floor = plane(W, D, M(0xffffff, 0.42, 0, { map: floorTex }), 0, 0.002, 0);
+  floor.rotation.x = -Math.PI / 2;
+
+  /* Tường hướng vào trong; lớp mờ nhìn từ ngoài để thấy tranh/TV gắn tường nào */
+  var ghostMat = new THREE.MeshBasicMaterial({
+    color: 0xf3e9da, transparent: true, opacity: 0.1,
+    side: THREE.BackSide, depthWrite: false
+  });
+  function wall(w, x, z, rotY) {
+    var m = plane(w, H, MAT.wall, x, H / 2, z);
+    m.rotation.y = rotY; m.receiveShadow = true;
+    var ghost = new THREE.Mesh(new THREE.PlaneGeometry(w, H), ghostMat);
+    ghost.position.set(x, H / 2, z);
+    ghost.rotation.y = rotY;
+    ghost.renderOrder = 2;
+    room.add(ghost);
+    return m;
+  }
+  wall(W, 0, Z0, 0);                    // tường cuối (cửa sổ + máy lạnh + đèn tuýp)
+  wall(W, 0, Z1, Math.PI);              // tường gần (cửa góc B)
+  wall(D, X0, 0, Math.PI / 2);          // tường trái B–C (bàn + kệ sách)
+  wall(D, X1, 0, -Math.PI / 2);         // tường phải A–D (giường + 3 tranh)
+  var ceil = plane(W, D, MAT.ceil, 0, H, 0);
+  ceil.rotation.x = Math.PI / 2;
+  [[0, Z0 + 0.015, W], [0, Z1 - 0.015, W]].forEach(function (s) {
+    box(s[2], 0.09, 0.03, MAT.skirt, s[0], 0.045, s[1]);
+    box(s[2], 0.07, 0.03, MAT.skirt, s[0], H - 0.035, s[1]);
+  });
+  [[X0 + 0.015, 0], [X1 - 0.015, 0]].forEach(function (s) {
+    box(0.03, 0.09, D, MAT.skirt, s[0], 0.045, s[1]);
+    box(0.03, 0.07, D, MAT.skirt, s[0], H - 0.035, s[1]);
+  });
+
+  /* ---------- Cửa sổ song ngang + rèm roman be cuốn lên ---------- */
+  var tubeLightMat = M(0xfff3da, 0.5, 0, { emissive: 0xffd9a0, emissiveIntensity: 1.15 });
+  (function window_() {
+    var g = new THREE.Group(); room.add(g);
+    var cx = -1.12, cy = 1.6, w = 1.5, h = 1.45, z = Z0;
+    var glass = plane(w, h, new THREE.MeshBasicMaterial({ map: windowTex }), cx, cy, z + 0.012, g);
+    glass.receiveShadow = false;
+    var fm = M(0x2b2723, 0.5, 0.35);
+    box(w + 0.1, 0.07, 0.06, fm, cx, cy + h / 2 + 0.035, z + 0.03, g);
+    box(w + 0.16, 0.06, 0.13, MAT.white, cx, cy - h / 2 - 0.03, z + 0.055, g);
+    box(0.07, h, 0.06, fm, cx - w / 2 - 0.035, cy, z + 0.03, g);
+    box(0.07, h, 0.06, fm, cx + w / 2 + 0.035, cy, z + 0.03, g);
+    box(0.045, h, 0.045, fm, cx, cy, z + 0.03, g);
+    for (var i = 0; i < 6; i++) {                     // song ngang
+      var bar = cyl(0.01, 0.01, w, MAT.brass, cx, cy - h / 2 + 0.14 + i * (h - 0.28) / 5, z + 0.05, g, 10);
+      bar.rotation.z = Math.PI / 2;
+    }
+    /* Rèm roman be: tấm vải trên + cuộn tròn ở mép dưới */
+    box(w + 0.14, 0.3, 0.035, MAT.roman, cx, cy + h / 2 + 0.02, z + 0.1, g);
+    for (var f = 0; f < 3; f++) {
+      box(w + 0.14, 0.018, 0.045, M(0xcbb28c, 0.98), cx, cy + h / 2 + 0.12 - f * 0.1, z + 0.1, g);
+    }
+    var roll = cyl(0.048, 0.048, w + 0.14, MAT.roman, cx, cy + h / 2 - 0.16, z + 0.1, g, 20);
+    roll.rotation.z = Math.PI / 2;
+    [-1, 1].forEach(function (side) {
+      cyl(0.004, 0.004, 0.55, M(0xa98a63, 0.9), cx + side * (w / 2 - 0.06), cy + h / 2 - 0.42, z + 0.12, g, 6);
+    });
+    /* Đèn tuýp dài phát sáng trên tường cuối, phía trên cửa sổ */
+    box(1.3, 0.045, 0.07, MAT.medWood, cx + 0.08, 2.7, z + 0.06, g);
+    var tubeMesh = cyl(0.021, 0.021, 1.22, tubeLightMat, cx + 0.08, 2.665, z + 0.075, g, 14);
+    tubeMesh.rotation.z = Math.PI / 2;
+    tubeMesh.castShadow = false;
+  })();
+
+  /* ---------- Máy lạnh góc A ---------- */
+  (function ac() {
+    var g = new THREE.Group(); room.add(g);
+    var x = 1.5, y = 2.5, z = Z0 + 0.13;
+    rbox(0.98, 0.3, 0.24, 0.05, MAT.acWhite, x, y, z, g);
+    box(0.86, 0.035, 0.02, M(0xc9cfcc, 0.6), x, y - 0.09, z + 0.125, g);
+    for (var i = 0; i < 3; i++) box(0.86, 0.012, 0.012, M(0xaeb6b2, 0.6), x, y - 0.045 - i * 0.028, z + 0.128, g);
+    var led = box(0.03, 0.012, 0.01, new THREE.MeshBasicMaterial({ color: 0x7fe0a8 }), x + 0.38, y + 0.07, z + 0.125, g);
+    led.castShadow = false;
+  })();
+
+  /* ---------- Giường khung gỗ nâu góc A: đầu giường cao sát tường cuối
+     dưới máy lạnh, cạnh phải sát tường A–D, chân hướng về D ---------- */
+  (function bed() {
+    var g = new THREE.Group(); room.add(g);
+    var bw = 1.6, bl = 2.05;
+    var cx = X1 - bw / 2 - 0.04;          // 1.36
+    var cz = Z0 + bl / 2 + 0.06;          // đầu giường sát tường cuối
+    // chân + khung đế gỗ nâu
+    [-1, 1].forEach(function (sx) {
+      [-1, 1].forEach(function (sz) {
+        box(0.09, 0.16, 0.09, MAT.walnut, cx + sx * (bw / 2 - 0.1), 0.08, cz + sz * (bl / 2 - 0.12), g);
+      });
+    });
+    box(bw, 0.2, bl, MAT.walnut, cx, 0.24, cz, g);
+    box(bw + 0.04, 0.05, bl + 0.04, MAT.medWood, cx, 0.355, cz, g);
+    // đầu giường gỗ cao nguyên tấm + gờ trên
+    var hz = cz - bl / 2 - 0.03;
+    rbox(bw + 0.06, 1.08, 0.07, 0.02, MAT.walnut, cx, 0.74, hz, g);
+    box(bw + 0.12, 0.06, 0.1, MAT.medWood, cx, 1.3, hz, g);
+    // thanh chân giường thấp
+    box(bw + 0.04, 0.34, 0.05, MAT.walnut, cx, 0.36, cz + bl / 2 + 0.02, g);
+    // nệm + chăn ga kem
+    rbox(bw - 0.06, 0.2, bl - 0.06, 0.05, MAT.mattress, cx, 0.47, cz, g);
+    var duvet = rbox(bw - 0.02, 0.12, bl * 0.74, 0.05, MAT.duvet, cx, 0.6, cz + bl * 0.12, g);
+    duvet.rotation.x = 0.01;
+    rbox(bw - 0.04, 0.05, 0.3, 0.02, MAT.pillowBeige, cx, 0.665, cz - bl * 0.2, g); // mép gấp chăn
+    // chăn throw cam đất gấp ngang phía chân giường, rủ hai bên
+    var tz = cz + bl * 0.34;
+    rbox(bw + 0.02, 0.055, 0.62, 0.02, MAT.throw, cx, 0.675, tz, g);
+    [-1, 1].forEach(function (side) {
+      box(0.035, 0.36, 0.62, MAT.throw, cx + side * (bw / 2 + 0.005), 0.49, tz, g);
+    });
+    box(bw + 0.02, 0.3, 0.035, MAT.throw, cx, 0.52, tz + 0.31, g); // mép throw rủ phía chân giường
+    // gối kem 2 lớp + 1 gối cam đất ở giữa
+    [-0.4, 0.4].forEach(function (dx) {
+      var p = rbox(0.64, 0.16, 0.42, 0.06, MAT.pillow, cx + dx, 0.78, cz - bl / 2 + 0.3, g);
+      p.rotation.x = -0.52;
+    });
+    [-0.4, 0.4].forEach(function (dx, i) {
+      var p = rbox(0.6, 0.15, 0.4, 0.06, i ? MAT.pillow : MAT.pillowBeige, cx + dx, 0.72, cz - bl / 2 + 0.52, g);
+      p.rotation.x = -0.36;
+    });
+    var cushion = rbox(0.56, 0.34, 0.14, 0.05, MAT.terra, cx, 0.74, cz - bl / 2 + 0.72, g);
+    cushion.rotation.x = -0.3;
+  })();
+
+  /* Thảm cói be lớn dưới giường, kéo dài ra lối đi và phía chân giường */
+  var rug = plane(1.95, 2.5, M(0xffffff, 1, 0, { map: rugTex }), 0.58, 0.012, -1.08);
+  rug.rotation.x = -Math.PI / 2; rug.receiveShadow = true;
+
+  /* ---------- Tủ đầu giường gỗ nâu 2 ngăn kéo giữa giường và cửa sổ,
+     đèn cầu tròn phát sáng + nến nhỏ ---------- */
+  var globeMat = M(0xffe9c4, 0.55, 0, { emissive: 0xffc37a, emissiveIntensity: 1.25 });
+  (function nightstand() {
+    var g = new THREE.Group(); room.add(g);
+    var x = 0.2, z = -2.3;
+    [-1, 1].forEach(function (sx) {
+      [-1, 1].forEach(function (sz) {
+        var leg = cyl(0.016, 0.024, 0.16, MAT.walnut, x + sx * 0.22, 0.08, z + sz * 0.15, g, 10);
+        leg.rotation.z = sx * 0.08; leg.rotation.x = -sz * 0.08;
+      });
+    });
+    rbox(0.54, 0.42, 0.4, 0.015, MAT.walnut, x, 0.37, z, g);
+    box(0.58, 0.03, 0.44, MAT.medWood, x, 0.595, z, g);
+    [0.47, 0.27].forEach(function (y) {   // mặt 2 ngăn kéo + tay nắm đồng
+      box(0.46, 0.165, 0.018, MAT.medWood, x, y, z + 0.205, g);
+      var handle = cyl(0.008, 0.008, 0.16, MAT.brass, x, y, z + 0.23, g, 10);
+      handle.rotation.z = Math.PI / 2;
+    });
+    // đèn cầu trên chân ba
+    var gx = x + 0.1, gz = z - 0.06;
+    for (var i = 0; i < 3; i++) {
+      var a = i / 3 * Math.PI * 2 + 0.5;
+      tube(gx, 0.76, gz, gx + Math.cos(a) * 0.09, 0.61, gz + Math.sin(a) * 0.09, 0.008, MAT.medWood, g);
+    }
+    var globe = add(new THREE.Mesh(new THREE.SphereGeometry(0.13, 28, 20), globeMat), gx, 0.88, gz, g);
+    globe.castShadow = false;
+    candle(x - 0.16, 0.61, z + 0.1, g, 1);
+    book(0.17, 0.03, 0.24, x - 0.13, 0.625, z - 0.08, g, 0.25);
+  })();
+
+  /* ---------- Bàn làm việc mặt gỗ nâu áp tường trái, đầu bàn sát góc
+     vuông C, người ngồi hướng mặt vào tường trái / góc C ---------- */
+  var deskDomeMat = M(0x8a4a26, 0.45, 0.35, { emissive: 0xffb45e, emissiveIntensity: 0.12, side: THREE.DoubleSide });
+  (function desk() {
+    var g = new THREE.Group(); room.add(g);
+    var topY = 0.75, cx = X0 + 0.32, cz = Z0 + 0.78;   // mặt bàn 60 × 150, đầu bàn chạm tường cửa sổ
+    rbox(0.6, 0.045, 1.5, 0.012, MAT.walnut, cx, topY, cz, g);
+    [-0.66, 0.66].forEach(function (dz) {              // khung chân đen chữ nhật
+      [-0.24, 0.24].forEach(function (dx) {
+        box(0.04, topY - 0.04, 0.04, MAT.black, cx + dx, (topY - 0.02) / 2, cz + dz, g);
+      });
+      box(0.52, 0.04, 0.04, MAT.black, cx, 0.03, cz + dz, g);
+      box(0.52, 0.04, 0.04, MAT.black, cx, topY - 0.07, cz + dz, g);
+    });
+    box(0.04, 0.04, 1.28, MAT.black, cx - 0.24, 0.16, cz, g);
+    // màn hình quay mặt ra phía người ngồi (+X), gần đầu bàn góc C
+    var mx = cx - 0.13, mz = cz - 0.34;
+    box(0.05, 0.32, 0.05, MAT.black, mx, topY + 0.18, mz, g);
+    box(0.24, 0.02, 0.3, MAT.black, mx + 0.03, topY + 0.033, mz, g);
+    rbox(0.035, 0.38, 0.64, 0.01, MAT.black, mx, topY + 0.44, mz, g);
+    var scr = plane(0.6, 0.34, new THREE.MeshBasicMaterial({ map: monitorTex }), mx + 0.02, topY + 0.44, mz, g);
+    scr.rotation.y = Math.PI / 2;
+    // bàn phím đen + chuột + sổ + ống bút + nến
+    var kb = rbox(0.15, 0.022, 0.45, 0.008, MAT.black, cx + 0.12, topY + 0.034, mz + 0.02, g);
+    kb.rotation.y = 0.02;
+    var mouse = add(new THREE.Mesh(new THREE.SphereGeometry(0.035, 18, 12), MAT.black), cx + 0.13, topY + 0.037, mz + 0.36, g);
+    mouse.scale.set(1.5, 0.55, 1);
+    box(0.2, 0.012, 0.28, M(0xf1ead8, 0.95), cx + 0.08, topY + 0.028, cz + 0.52, g).rotation.y = -0.15;
+    cyl(0.035, 0.03, 0.09, MAT.medWood, cx - 0.17, topY + 0.067, cz + 0.3, g, 14);
+    for (var i = 0; i < 4; i++) {
+      var pen = cyl(0.0035, 0.0035, 0.14, M(BOOK_COLORS[i], 0.7),
+        cx - 0.17 + (Math.random() - .5) * 0.03, topY + 0.14, cz + 0.3 + (Math.random() - .5) * 0.03, g, 6);
+      pen.rotation.set((Math.random() - .5) * 0.35, 0, (Math.random() - .5) * 0.35);
+    }
+    candle(cx + 0.14, topY + 0.023, cz + 0.34, g, 0.95);
+    // đèn bàn vòm nâu: đế tròn + tay cong + chao dome
+    var lx = cx - 0.19, lz = cz + 0.08;
+    cyl(0.085, 0.095, 0.025, MAT.brass, lx, topY + 0.035, lz, g, 20);
+    var p0 = new THREE.Vector3(lx, topY + 0.05, lz);
+    var p1 = new THREE.Vector3(lx, topY + 0.52, lz);
+    var p2 = new THREE.Vector3(lx + 0.3, topY + 0.55, lz);
+    var prev = p0;
+    for (var s = 1; s <= 12; s++) {
+      var t = s / 12;
+      var pt = new THREE.Vector3()
+        .addScaledVector(p0, (1 - t) * (1 - t))
+        .addScaledVector(p1, 2 * (1 - t) * t)
+        .addScaledVector(p2, t * t);
+      tube(prev.x, prev.y, prev.z, pt.x, pt.y, pt.z, 0.011, MAT.brass, g);
+      prev = pt;
+    }
+    var dome = add(new THREE.Mesh(
+      new THREE.SphereGeometry(0.105, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), deskDomeMat),
+      lx + 0.32, topY + 0.47, lz, g);
+    dome.rotation.z = 0.35;
+    var bulb = add(new THREE.Mesh(new THREE.SphereGeometry(0.028, 14, 10),
+      new THREE.MeshBasicMaterial({ color: 0xffd9a0 })), lx + 0.35, topY + 0.46, lz, g);
+    bulb.castShadow = false;
+  })();
+
+  /* 2 kệ gỗ treo tường trái phía trên bàn: sách + đèn cầu nhỏ + nến */
+  (function shelves() {
+    var g = new THREE.Group(); room.add(g);
+    var x = X0 + 0.14, cz = -2.05;
+    [1.74, 2.14].forEach(function (y) {
+      box(0.28, 0.035, 0.92, MAT.walnut, x, y, cz, g);
+      [-0.36, 0.36].forEach(function (dz) {
+        box(0.2, 0.03, 0.03, MAT.black, x - 0.02, y - 0.055, cz + dz, g);
+        box(0.03, 0.12, 0.03, MAT.black, X0 + 0.03, y - 0.09, cz + dz, g);
+      });
+    });
+    // kệ trên: sách dựng đứng phía góc C + chồng sách ngang
+    var z = cz - 0.38;
+    for (var i = 0; i < 6; i++) {
+      var th = 0.035 + Math.random() * 0.02;
+      book(0.17, 0.24 + Math.random() * 0.05, th, x, 2.14 + 0.14, z + th / 2, g);
+      z += th + 0.006;
+    }
+    book(0.2, 0.035, 0.27, x, 2.175, cz + 0.28, g, 0.06);
+    book(0.18, 0.03, 0.24, x, 2.208, cz + 0.28, g, -0.05);
+    // kệ dưới: chồng sách + hộp gỗ + đèn cầu nhỏ phát sáng
+    book(0.21, 0.04, 0.28, x, 1.777, cz - 0.26, g, 0.04);
+    book(0.19, 0.035, 0.25, x, 1.815, cz - 0.26, g, -0.07);
+    box(0.16, 0.09, 0.16, MAT.medWood, x, 1.802, cz + 0.08, g);
+    var orb = add(new THREE.Mesh(new THREE.SphereGeometry(0.045, 18, 14), globeMat), x, 1.895, cz + 0.08, g);
+    orb.castShadow = false;
+    candle(x, 1.758, cz + 0.34, g, 0.85);
+  })();
+
+  /* Ghế da nâu, ngồi hướng mặt vào tường trái / góc C */
+  (function chair() {
+    var g = new THREE.Group(); room.add(g);
+    var x = -1.13, z = -2.12;
+    rbox(0.52, 0.1, 0.5, 0.045, MAT.leather, x, 0.49, z, g);
+    var back = rbox(0.1, 0.72, 0.48, 0.045, MAT.leather, x + 0.28, 0.94, z, g);
+    back.rotation.z = -0.09;
+    // đường chỉ trám trên lưng ghế
+    [-0.12, 0.12].forEach(function (dz) {
+      var seam = box(0.012, 0.6, 0.014, MAT.leatherDark, x + 0.225, 0.94, z + dz, g);
+      seam.rotation.z = -0.09;
+    });
+    [0.78, 1.02].forEach(function (y) {
+      var seam = box(0.012, 0.014, 0.42, MAT.leatherDark, x + 0.225 - (y - 0.94) * 0.09, y, z, g);
+      seam.rotation.z = -0.09;
+    });
+    [-0.29, 0.29].forEach(function (dz) {
+      box(0.04, 0.2, 0.04, MAT.black, x + 0.1, 0.62, z + dz, g);
+      rbox(0.32, 0.035, 0.08, 0.015, MAT.leatherDark, x + 0.03, 0.73, z + dz, g);
+    });
+    cyl(0.03, 0.03, 0.36, MAT.darkMetal, x, 0.27, z, g, 14);
+    for (var i = 0; i < 5; i++) {
+      var a = i / 5 * Math.PI * 2 + 0.4;
+      var leg = box(0.34, 0.03, 0.05, MAT.black, x + Math.cos(a) * 0.17, 0.07, z + Math.sin(a) * 0.17, g);
+      leg.rotation.y = -a;
+      add(new THREE.Mesh(new THREE.SphereGeometry(0.032, 12, 10), MAT.black),
+        x + Math.cos(a) * 0.33, 0.035, z + Math.sin(a) * 0.33, g);
+    }
+  })();
+
+  /* ---------- TV giá đỡ easel chân chữ A đen có bánh xe + 2 kệ gỗ,
+     góc D đối diện giường ---------- */
+  var tvScreenMat = new THREE.MeshBasicMaterial({ map: tvTex });
+  (function tvEasel() {
+    var g = new THREE.Group();
+    g.position.set(1.36, 0, 2.02);
+    room.add(g);
+    [-0.52, 0.52].forEach(function (x) {
+      tube(x, 1.22, -0.02, x, 0.07, -0.36, 0.021, MAT.black, g);   // chân trước
+      tube(x, 1.22, -0.02, x, 0.07, 0.38, 0.021, MAT.black, g);    // chân sau
+      [-0.36, 0.38].forEach(function (z) {                          // bánh xe
+        var wheel = add(new THREE.Mesh(new THREE.SphereGeometry(0.045, 14, 10), MAT.black), x, 0.045, z, g);
+        wheel.scale.y = 0.9;
+      });
+    });
+    var apexBar = cyl(0.018, 0.018, 1.1, MAT.black, 0, 1.22, -0.02, g, 12);
+    apexBar.rotation.z = Math.PI / 2;
+    // 2 kệ gỗ giữa chân + sách/hộp
+    [0.3, 0.6].forEach(function (y) {
+      box(1.02, 0.035, 0.52, MAT.medWood, 0, y, 0.01, g);
+    });
+    book(0.26, 0.045, 0.34, -0.24, 0.64, 0.02, g, 0.08);
+    book(0.22, 0.04, 0.3, -0.24, 0.683, 0.02, g, -0.05);
+    box(0.24, 0.14, 0.3, MAT.walnut, 0.28, 0.688, 0.02, g);
+    book(0.28, 0.05, 0.36, 0.22, 0.343, 0.02, g, -0.06);
+    box(0.3, 0.11, 0.34, M(0xe7d6b8, 0.9), -0.26, 0.373, 0.02, g);
+    // màn hình TV nghiêng nhẹ, mặt hướng về giường (-Z)
+    var tvG = new THREE.Group();
+    tvG.position.set(0, 1.34, -0.04);
+    tvG.rotation.x = -0.05;
+    g.add(tvG);
+    rbox(1.26, 0.74, 0.045, 0.015, MAT.black, 0, 0, 0, tvG);
+    var scr = plane(1.18, 0.66, tvScreenMat, 0, 0, -0.026, tvG);
+    scr.rotation.y = Math.PI;
+    box(0.34, 0.24, 0.04, MAT.darkMetal, 0, -0.05, 0.045, tvG);   // ngàm gắn sau lưng TV
+    tube(-0.3, -0.12, 0.03, -0.52, -0.55, 0.05, 0.014, MAT.black, tvG);
+    tube(0.3, -0.12, 0.03, 0.52, -0.55, 0.05, 0.014, MAT.black, tvG);
+  })();
+
+  /* ---------- 3 tranh khung gỗ tường phải A–D phía trên giường ---------- */
+  function poster(tex, w, h, x, y, z, rotY) {
+    var g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = rotY; room.add(g);
+    box(w + 0.055, h + 0.055, 0.035, MAT.medWood, 0, 0, 0, g);
+    plane(w, h, M(0xffffff, 0.92, 0, { map: tex }), 0, 0, 0.02, g);
+    return g;
+  }
+  poster(artBigTex, 0.6, 0.8, X1 - 0.028, 1.9, -1.98, -Math.PI / 2);
+  poster(artGeoTex, 0.38, 0.38, X1 - 0.028, 2.12, -1.2, -Math.PI / 2);
+  poster(artArchTex, 0.38, 0.38, X1 - 0.028, 1.66, -1.2, -Math.PI / 2);
+
+  /* ---------- Cửa gỗ nâu góc B hé mở vào trong phòng ---------- */
+  (function door() {
+    var g = new THREE.Group(); room.add(g);
+    var x = -1.5, z = Z1 - 0.02;
+    // khung cửa chỉ là viền, để cửa hé mở lộ khoảng tối phía sau
+    box(0.07, 2.14, 0.06, MAT.skirt, x - 0.475, 1.07, z, g);
+    box(0.07, 2.14, 0.06, MAT.skirt, x + 0.475, 1.07, z, g);
+    box(1.02, 0.08, 0.06, MAT.skirt, x, 2.1, z, g);
+    var opening = plane(0.88, 2.04, M(0x3d2c1e, 0.98, 0, { side: THREE.DoubleSide }), x, 1.02, z + 0.04, g);
+    opening.receiveShadow = false;
+    var hinge = new THREE.Group();
+    hinge.position.set(x - 0.44, 0, z - 0.03);
+    hinge.rotation.y = 0.62;                       // hé mở vào trong
+    g.add(hinge);
+    box(0.88, 2.04, 0.045, MAT.walnut, 0.44, 1.02, 0, hinge);
+    box(0.62, 0.78, 0.02, MAT.medWood, 0.44, 1.52, -0.03, hinge);
+    box(0.62, 0.7, 0.02, MAT.medWood, 0.44, 0.56, -0.03, hinge);
+    var knob = add(new THREE.Mesh(new THREE.SphereGeometry(0.034, 16, 12), MAT.brass), 0.78, 1.02, -0.06, hinge);
+    knob.scale.z = 0.85;
+    var stem = cyl(0.012, 0.012, 0.05, MAT.brass, 0.78, 1.02, -0.035, hinge, 10);
+    stem.rotation.x = Math.PI / 2;
+  })();
+
+  /* Đèn trần ốp trần */
+  var ceilLampMat = M(0xf6ead2, 0.7, 0, { emissive: 0xffd9a0, emissiveIntensity: 0.3 });
+  cyl(0.22, 0.26, 0.055, ceilLampMat, 0, H - 0.035, -0.2).castShadow = false;
+
+  /* ---------- Nhãn 4 góc A / B / C / D ---------- */
+  var labelGroup = new THREE.Group(); scene.add(labelGroup);
+  function cornerLabel(letter, x, z) {
+    var tex = canvasTex(160, 160, function (g) {
+      g.beginPath(); g.arc(80, 80, 68, 0, Math.PI * 2);
+      g.fillStyle = "rgba(43,29,20,.9)"; g.fill();
+      g.lineWidth = 6; g.strokeStyle = "#b3542e"; g.stroke();
+      g.fillStyle = "#f7ecd7"; g.font = "700 78px system-ui, sans-serif";
+      g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillText(letter, 80, 84);
+    });
+    var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: true }));
+    sp.scale.set(0.36, 0.36, 1);
+    sp.position.set(x, 0.45, z);
+    sp.renderOrder = 20;
+    labelGroup.add(sp);
+  }
+  cornerLabel("A", X1 + 0.38, Z0 - 0.38);
+  cornerLabel("B", X0 - 0.38, Z1 + 0.38);
+  cornerLabel("C", X0 - 0.38, Z0 - 0.38);
+  cornerLabel("D", X1 + 0.38, Z1 + 0.38);
+
+  /* ---------- Ánh sáng vàng ấm: ban ngày / buổi tối ---------- */
+  var hemi = new THREE.HemisphereLight(0xfff0da, 0x9a7c5e, 0.72);
+  scene.add(hemi);
+  var sun = new THREE.DirectionalLight(0xffe3ba, 2.15);
+  sun.position.set(-2.4, 4.6, -6.5);
+  sun.target.position.set(0.6, 0.4, 0.8);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1536, 1536);
+  sun.shadow.camera.left = -5; sun.shadow.camera.right = 5;
+  sun.shadow.camera.top = 6; sun.shadow.camera.bottom = -4;
+  sun.shadow.camera.near = 1; sun.shadow.camera.far = 18;
+  sun.shadow.bias = -0.0004;
+  scene.add(sun); scene.add(sun.target);
+  var fill = new THREE.DirectionalLight(0xffe9d2, 0.32);
+  fill.position.set(5, 4, 6); scene.add(fill);
+  var lampLight = new THREE.PointLight(0xffb45e, 0.65, 4.5, 1.8);   // đèn cầu tủ đầu giường
+  lampLight.position.set(0.3, 0.92, -2.3); scene.add(lampLight);
+  var deskLight = new THREE.PointLight(0xffc37a, 0.55, 3, 1.8);     // đèn vòm bàn làm việc
+  deskLight.position.set(-1.55, 1.2, -1.74); scene.add(deskLight);
+  var tubeLight = new THREE.PointLight(0xffd9a0, 0.4, 5, 1.7);      // đèn tuýp tường cuối
+  tubeLight.position.set(-1.04, 2.55, -2.25); scene.add(tubeLight);
+  var ceilLight = new THREE.PointLight(0xffd9a0, 0.0, 7, 1.6);
+  ceilLight.position.set(0, H - 0.25, -0.2); scene.add(ceilLight);
+
+  var dayState = { t: 0, target: 0 }; // 0 = ngày, 1 = tối
+  var bgDay = new THREE.Color(0xe8dccb), bgNight = new THREE.Color(0x1d150f);
+  var groundDay = new THREE.Color(0xded0bc), groundNight = new THREE.Color(0x2a2018);
+  function applyDayNight(t) {
+    sun.intensity = 2.15 - 1.95 * t;
+    hemi.intensity = 0.72 - 0.46 * t;
+    fill.intensity = 0.32 - 0.24 * t;
+    lampLight.intensity = 0.65 + 1.45 * t;
+    deskLight.intensity = 0.55 + 0.85 * t;
+    tubeLight.intensity = 0.4 + 0.65 * t;
+    ceilLight.intensity = 1.2 * t;
+    globeMat.emissiveIntensity = 1.25 + 0.9 * t;
+    tubeLightMat.emissiveIntensity = 1.15 + 0.7 * t;
+    deskDomeMat.emissiveIntensity = 0.12 + 0.55 * t;
+    ceilLampMat.emissiveIntensity = 0.3 + 0.9 * t;
+    renderer.toneMappingExposure = 1.1 - 0.12 * t;
+    scene.background.copy(bgDay).lerp(bgNight, t);
+    scene.fog.color.copy(scene.background);
+    groundMat.color.copy(groundDay).lerp(groundNight, t);
+  }
+  applyDayNight(0);
+
+  /* ---------- Góc nhìn đặt sẵn ---------- */
+  var VIEWS = {
+    overview: { pos: [-6.0, 4.7, 7.0], tgt: [0.15, 0.65, -0.35] },
+    top:      { pos: [0.01, 11.5, 0.9], tgt: [0, 0, -0.25] },
+    A: { pos: [1.72, 2.32, -2.14], tgt: [-0.7, 0.7, 1.6] },
+    B: { pos: [-1.74, 2.32, 2.14], tgt: [1.0, 0.6, -1.5] },
+    C: { pos: [-1.74, 2.32, -2.14], tgt: [1.05, 0.6, 1.3] },
+    D: { pos: [1.78, 2.38, 2.2], tgt: [-1.3, 0.85, -2.05] }
+  };
+  var tween = null;
+  function goView(name) {
+    var v = VIEWS[name]; if (!v) return;
+    tween = {
+      t: 0,
+      fromPos: camera.position.clone(), toPos: new THREE.Vector3(v.pos[0], v.pos[1], v.pos[2]),
+      fromTgt: controls.target.clone(), toTgt: new THREE.Vector3(v.tgt[0], v.tgt[1], v.tgt[2])
+    };
+    document.querySelectorAll("#views button").forEach(function (b) {
+      b.classList.toggle("active", b.getAttribute("data-view") === name);
+    });
+  }
+  document.querySelectorAll("#views button").forEach(function (b) {
+    b.addEventListener("click", function () { goView(b.getAttribute("data-view")); hideHint(); });
+  });
+  controls.addEventListener("start", function () {
+    tween = null;
+    document.querySelectorAll("#views button").forEach(function (b) { b.classList.remove("active"); });
+    hideHint();
+  });
+
+  var hint = document.getElementById("hint");
+  var hintHidden = false;
+  function hideHint() { if (!hintHidden) { hintHidden = true; hint.classList.add("gone"); } }
+
+  var btnDay = document.getElementById("btn-day");
+  btnDay.addEventListener("click", function () {
+    dayState.target = dayState.target ? 0 : 1;
+    btnDay.textContent = dayState.target ? "Ban ngày" : "Buổi tối";
+    btnDay.classList.toggle("active", !!dayState.target);
+    btnDay.setAttribute("aria-pressed", String(!!dayState.target));
+  });
+  var btnSpin = document.getElementById("btn-spin");
+  btnSpin.addEventListener("click", function () {
+    controls.autoRotate = !controls.autoRotate;
+    btnSpin.classList.toggle("active", controls.autoRotate);
+    btnSpin.setAttribute("aria-pressed", String(controls.autoRotate));
+  });
+  var btnLabels = document.getElementById("btn-labels");
+  btnLabels.addEventListener("click", function () {
+    labelGroup.visible = !labelGroup.visible;
+    btnLabels.classList.toggle("active", labelGroup.visible);
+    btnLabels.setAttribute("aria-pressed", String(labelGroup.visible));
+  });
+
+  function fitFov() {
+    var aspect = window.innerWidth / window.innerHeight;
+    camera.aspect = aspect;
+    camera.fov = aspect < 0.75 ? 60 : aspect < 1.1 ? 53 : 46;
+    camera.updateProjectionMatrix();
+  }
+  function onResize() {
+    fitFov();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  }
+  window.addEventListener("resize", onResize);
+  fitFov();
+
+  var lastNow = performance.now();
+  function easeInOut(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+  function animate() {
+    requestAnimationFrame(animate);
+    var now = performance.now();
+    var dt = Math.min((now - lastNow) / 1000, 0.05);
+    lastNow = now;
+    if (tween) {
+      tween.t += dt / 1.15;
+      var k = easeInOut(Math.min(tween.t, 1));
+      camera.position.lerpVectors(tween.fromPos, tween.toPos, k);
+      controls.target.lerpVectors(tween.fromTgt, tween.toTgt, k);
+      if (tween.t >= 1) tween = null;
+    }
+    if (dayState.t !== dayState.target) {
+      var dir = dayState.target > dayState.t ? 1 : -1;
+      dayState.t = Math.max(0, Math.min(1, dayState.t + dir * dt / 0.9));
+      applyDayNight(dayState.t);
+    }
+    controls.update();
+    renderer.render(scene, camera);
+  }
+  animate();
+  }
+})();
+</script>
+</body>
+</html>
