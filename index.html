@@ -11,7 +11,7 @@
   html, body { margin: 0; height: 100%; overflow: hidden; }
   body {
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-    background: #e8dccb; color: #f3ead9;
+    background: #1d150f; color: #f3ead9;
     padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
   }
   #scene { position: fixed; inset: 0; touch-action: none; }
@@ -84,7 +84,7 @@
 </header>
 
 <nav class="chip" id="toggles" aria-label="Tuỳ chọn hiển thị">
-  <button id="btn-day" type="button" aria-pressed="false">Buổi tối</button>
+  <button id="btn-day" type="button" class="active" aria-pressed="true">Ban ngày</button>
   <button id="btn-spin" type="button" aria-pressed="false">Tự xoay</button>
   <button id="btn-labels" type="button" class="active" aria-pressed="true">Nhãn góc</button>
 </nav>
@@ -92,14 +92,14 @@
 <div id="hint">Kéo để xoay · Cuộn / chụm để zoom</div>
 
 <nav class="chip" id="views" aria-label="Góc nhìn">
-  <button type="button" data-view="overview" class="active">Toàn cảnh</button>
+  <button type="button" data-view="overview">Toàn cảnh</button>
   <div class="sep"></div>
   <button type="button" data-view="A">Góc A</button>
   <button type="button" data-view="B">Góc B</button>
   <button type="button" data-view="C">Góc C</button>
   <button type="button" data-view="D">Góc D</button>
   <div class="sep"></div>
-  <button type="button" data-view="top">Trên cao</button>
+  <button type="button" data-view="top" class="active">Trên cao</button>
 </nav>
 
 <div id="err" role="alert"></div>
@@ -140,17 +140,17 @@ const THREE = Object.assign({}, THREE_NS, { OrbitControls, RoundedBoxGeometry, R
   container.appendChild(renderer.domElement);
 
   var scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xe8dccb);
-  scene.fog = new THREE.Fog(0xe8dccb, 18, 42);
+  scene.background = new THREE.Color(0x1d150f);
+  scene.fog = new THREE.Fog(0x1d150f, 18, 42);
 
   var pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
 
   var camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.1, 90);
-  camera.position.set(-6.0, 4.7, 7.0);
+  camera.position.set(0.01, 11.5, 0.9);
 
   var controls = new THREE.OrbitControls(camera, renderer.domElement);
-  controls.target.set(0.15, 0.65, -0.35);
+  controls.target.set(0, 0, -0.25);
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
   controls.minDistance = 0.7;
@@ -919,7 +919,7 @@ const THREE = Object.assign({}, THREE_NS, { OrbitControls, RoundedBoxGeometry, R
   var ceilLight = new THREE.PointLight(0xffd9a0, 0.0, 7, 1.6);
   ceilLight.position.set(0, H - 0.25, -0.2); scene.add(ceilLight);
 
-  var dayState = { t: 0, target: 0 }; // 0 = ngày, 1 = tối
+  var dayState = { t: 1, target: 1 }; // 0 = ngày, 1 = tối (mặc định buổi tối)
   var bgDay = new THREE.Color(0xe8dccb), bgNight = new THREE.Color(0x1d150f);
   var groundDay = new THREE.Color(0xded0bc), groundNight = new THREE.Color(0x2a2018);
   function applyDayNight(t) {
@@ -939,7 +939,7 @@ const THREE = Object.assign({}, THREE_NS, { OrbitControls, RoundedBoxGeometry, R
     scene.fog.color.copy(scene.background);
     groundMat.color.copy(groundDay).lerp(groundNight, t);
   }
-  applyDayNight(0);
+  applyDayNight(1);
 
   /* ---------- Góc nhìn đặt sẵn ---------- */
   var VIEWS = {
