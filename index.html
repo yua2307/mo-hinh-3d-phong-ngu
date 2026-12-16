@@ -80,11 +80,11 @@
 
 <header class="chip" id="title">
   <h1>Phòng ngủ — gỗ nâu &amp; cam đất</h1>
-  <p><b>A</b> giường dưới máy lạnh · <b>C</b> bàn + kệ sách sát góc cửa sổ · <b>D</b> TV giá easel đối diện giường · <b>B</b> cửa ra vào · gương trượt + kệ mỹ phẩm tường trái B–C</p>
+  <p><b>A</b> giường dưới máy lạnh · <b>C</b> bàn + kệ sách sát góc cửa sổ · <b>D</b> TV giá easel + loa W39 cam đất đối diện giường · <b>B</b> cửa ra vào · gương trượt + kệ mỹ phẩm tường trái B–C</p>
 </header>
 
 <nav class="chip" id="toggles" aria-label="Tuỳ chọn hiển thị">
-  <button id="btn-day" type="button" class="active" aria-pressed="true">Ban ngày</button>
+  <button id="btn-day" type="button" class="active" aria-pressed="true">Buổi tối</button>
   <button id="btn-spin" type="button" aria-pressed="false">Tự xoay</button>
   <button id="btn-labels" type="button" class="active" aria-pressed="true">Nhãn góc</button>
 </nav>
@@ -822,6 +822,44 @@ const THREE = Object.assign({}, THREE_NS, { OrbitControls, RoundedBoxGeometry, R
     box(0.24, 0.14, 0.3, MAT.walnut, 0.28, 0.688, 0.02, g);
     book(0.28, 0.05, 0.36, 0.22, 0.343, 0.02, g, -0.06);
     box(0.3, 0.11, 0.34, M(0xe7d6b8, 0.9), -0.26, 0.373, 0.02, g);
+    /* Loa Bluetooth Alpha Works AW-W39 retro 162×84×88mm, màu Cam | Rose Gold,
+       đặt giữa chồng sách và hộp trên kệ ngay dưới TV (kệ dưới cùng bị kệ trên
+       che khuất khi nhìn từ trên cao), mặt loa quay về phía giường (-Z) */
+    var grilleTex = canvasTex(320, 144, function (gr, w, h) {
+      gr.fillStyle = "#e6cfab"; gr.fillRect(0, 0, w, h);
+      for (var y = 0; y < h; y += 5) {
+        for (var x = 0; x < w; x += 5) {
+          gr.fillStyle = ((x + y) / 5) % 2 ? "rgba(146,94,52,.42)" : "rgba(255,244,220,.5)";
+          gr.fillRect(x, y, 3, 3);
+        }
+      }
+      gr.strokeStyle = "rgba(110,64,34,.35)"; gr.lineWidth = 1;
+      for (var vx = 8; vx < w; vx += 16) {
+        gr.beginPath(); gr.moveTo(vx, 0); gr.lineTo(vx, h); gr.stroke();
+      }
+    });
+    var spk = new THREE.Group();
+    spk.position.set(0.025, 0.6175, -0.11);   // mặt trên của kệ ngay dưới TV (y = 0.6 + 0.0175)
+    g.add(spk);
+    var spkOrange = M(0xc05a2e, 0.62);
+    var roseGold = M(0xdfa184, 0.28, 0.88);
+    rbox(0.162, 0.084, 0.088, 0.014, spkOrange, 0, 0.042, 0, spk);              // thân hộp cam đất
+    rbox(0.148, 0.07, 0.01, 0.008, roseGold, 0, 0.042, -0.043, spk);            // viền vàng hồng mặt trước
+    box(0.136, 0.058, 0.006, M(0xffffff, 0.95, 0, { map: grilleTex }), 0, 0.042, -0.049, spk); // ê-căng retro
+    box(0.004, 0.058, 0.003, roseGold, 0, 0.042, -0.053, spk);                  // thanh chia giữa ê-căng
+    box(0.034, 0.01, 0.003, roseGold, 0, 0.016, -0.053, spk);                   // tem kim loại nhỏ
+    var spkLed = add(new THREE.Mesh(new THREE.SphereGeometry(0.0035, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffc46b })), 0.058, 0.016, -0.053, spk);
+    spkLed.castShadow = false;
+    [-1, 1].forEach(function (side) {                                           // nắp loa hai bên hông
+      var cap = cyl(0.024, 0.024, 0.006, roseGold, side * 0.082, 0.042, 0, spk, 24);
+      cap.rotation.z = Math.PI / 2;
+      var capIn = cyl(0.015, 0.015, 0.008, M(0x8a3d1e, 0.7), side * 0.082, 0.042, 0, spk, 20);
+      capIn.rotation.z = Math.PI / 2;
+    });
+    [-0.048, 0, 0.048].forEach(function (x, i) {                                // núm / nút điều khiển trên nóc
+      cyl(i === 1 ? 0.013 : 0.0105, i === 1 ? 0.013 : 0.0105, 0.012, roseGold, x, 0.09, -0.012, spk, 20);
+    });
     // màn hình TV nghiêng nhẹ, mặt hướng về giường (-Z)
     var tvG = new THREE.Group();
     tvG.position.set(0, 1.34, -0.04);
@@ -935,6 +973,7 @@ const THREE = Object.assign({}, THREE_NS, { OrbitControls, RoundedBoxGeometry, R
     deskDomeMat.emissiveIntensity = 0.12 + 0.55 * t;
     ceilLampMat.emissiveIntensity = 0.3 + 0.9 * t;
     renderer.toneMappingExposure = 1.1 - 0.12 * t;
+    scene.environmentIntensity = 1 - 0.72 * t;   // buổi tối: giảm sáng môi trường, giữ ánh đèn vàng ấm
     scene.background.copy(bgDay).lerp(bgNight, t);
     scene.fog.color.copy(scene.background);
     groundMat.color.copy(groundDay).lerp(groundNight, t);
@@ -978,7 +1017,7 @@ const THREE = Object.assign({}, THREE_NS, { OrbitControls, RoundedBoxGeometry, R
   var btnDay = document.getElementById("btn-day");
   btnDay.addEventListener("click", function () {
     dayState.target = dayState.target ? 0 : 1;
-    btnDay.textContent = dayState.target ? "Ban ngày" : "Buổi tối";
+    btnDay.textContent = dayState.target ? "Buổi tối" : "Ban ngày";
     btnDay.classList.toggle("active", !!dayState.target);
     btnDay.setAttribute("aria-pressed", String(!!dayState.target));
   });
