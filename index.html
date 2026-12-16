@@ -80,7 +80,7 @@
 
 <header class="chip" id="title">
   <h1>Phòng ngủ — gỗ nâu &amp; cam đất</h1>
-  <p><b>A</b> giường dưới máy lạnh · <b>C</b> bàn + kệ sách sát góc cửa sổ · <b>D</b> TV giá easel đối diện giường · <b>B</b> cửa ra vào</p>
+  <p><b>A</b> giường dưới máy lạnh · <b>C</b> bàn + kệ sách sát góc cửa sổ · <b>D</b> TV giá easel đối diện giường · <b>B</b> cửa ra vào · gương trượt + kệ mỹ phẩm tường trái B–C</p>
 </header>
 
 <nav class="chip" id="toggles" aria-label="Tuỳ chọn hiển thị">
@@ -681,6 +681,119 @@ const THREE = Object.assign({}, THREE_NS, { OrbitControls, RoundedBoxGeometry, R
       add(new THREE.Mesh(new THREE.SphereGeometry(0.032, 12, 10), MAT.black),
         x + Math.cos(a) * 0.33, 0.035, z + Math.sin(a) * 0.33, g);
     }
+  })();
+
+  /* ---------- Bộ gương treo tường trái B–C: tấm gỗ sáng pegboard,
+     một bên gương trượt kính 3mm (phía cửa B, trượt mở về phía bàn C),
+     một bên 4 kệ nhỏ để mỹ phẩm + móc treo phía trên ---------- */
+  var pegTex = canvasTex(256, 512, function (g, w, h) {
+    g.fillStyle = "#dbbc8f"; g.fillRect(0, 0, w, h);
+    for (var i = 0; i < 44; i++) {
+      g.strokeStyle = Math.random() < 0.7 ? "#bb955f" : "#efdbb2";
+      g.globalAlpha = 0.1 + Math.random() * 0.22;
+      g.lineWidth = 0.8 + Math.random() * 2.6;
+      var x = Math.random() * w;
+      g.beginPath(); g.moveTo(x, 0);
+      g.bezierCurveTo(x + (Math.random() * 8 - 4), h * 0.33, x + (Math.random() * 8 - 4), h * 0.66, x, h);
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+    g.fillStyle = "#8a6a3e";
+    for (var r = 0; r < 15; r++) for (var c = 0; c < 7; c++) {
+      g.beginPath();
+      g.arc(22 + c * 35, 24 + r * 33, 3.4, 0, Math.PI * 2);
+      g.fill();
+    }
+  });
+  var paletteTex = canvasTex(128, 128, function (g, w, h) {
+    g.fillStyle = "#3a2c22"; g.fillRect(0, 0, w, h);
+    var shades = ["#e8c9a8", "#c98a5e", "#a85f3d", "#7a4630", "#e3b7b0", "#c47b7b", "#96604a", "#5d3a2a", "#f0ddc4"];
+    for (var r = 0; r < 3; r++) for (var c = 0; c < 3; c++) {
+      g.fillStyle = shades[r * 3 + c];
+      g.fillRect(10 + c * 38, 10 + r * 38, 32, 32);
+    }
+  });
+  (function mirrorUnit() {
+    var g = new THREE.Group(); room.add(g);
+    var cz = 1.35;                       // sát cửa góc B (ô khoanh đỏ), gương trượt mở về phía bàn C
+    var panelH = 1.5, panelY = 1.28;     // tấm cao 1.5m, mép dưới cách sàn 0.53m
+    var halfW = 0.56;
+    var pegZ = cz - 0.29, mirZ = cz + 0.29;
+    var lightWood = M(0xe2c294, 0.8);
+    var pegMat = M(0xffffff, 0.82, 0, { map: pegTex });
+    // tấm lưng gỗ sáng sau gương + tấm pegboard bên kệ mỹ phẩm
+    box(0.035, panelH, halfW, lightWood, X0 + 0.035, panelY, mirZ, g);
+    var peg = box(0.04, panelH, halfW, pegMat, X0 + 0.04, panelY, pegZ, g);
+    peg.castShadow = true;
+    // ray trượt kim loại trên/dưới chạy suốt chiều rộng bộ gương
+    [panelY + panelH / 2 + 0.025, panelY - panelH / 2 - 0.025].forEach(function (y) {
+      box(0.05, 0.035, halfW * 2 + 0.1, MAT.darkMetal, X0 + 0.07, y, cz, g);
+    });
+    // gương trượt kính 3mm, nằm proud phía trước ray, phía cửa B
+    var mirrorMat = new THREE.MeshStandardMaterial({
+      color: 0xe8f0f2, roughness: 0.06, metalness: 0.92, envMapIntensity: 1.35
+    });
+    var mirror = box(0.012, panelH - 0.06, halfW - 0.04, mirrorMat, X0 + 0.085, panelY, mirZ, g);
+    mirror.castShadow = false;
+    // vệt sáng chéo trên mặt gương
+    var sheen = plane(0.16, panelH - 0.2,
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.16, depthWrite: false }),
+      X0 + 0.093, panelY, mirZ + 0.08, g);
+    sheen.rotation.y = Math.PI / 2;
+    sheen.rotation.x = 0; sheen.rotateZ(0.0);
+    var sheen2 = plane(0.07, panelH - 0.35,
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.1, depthWrite: false }),
+      X0 + 0.093, panelY, mirZ - 0.1, g);
+    sheen2.rotation.y = Math.PI / 2;
+    // 3 móc treo gỗ phía trên kệ mỹ phẩm
+    [-0.17, 0, 0.17].forEach(function (dz) {
+      var pegHook = cyl(0.011, 0.013, 0.11, lightWood, X0 + 0.1, panelY + 0.6, pegZ + dz, g, 10);
+      pegHook.rotation.z = Math.PI / 2 - 0.5;
+      add(new THREE.Mesh(new THREE.SphereGeometry(0.017, 12, 10), lightWood),
+        X0 + 0.145, panelY + 0.628, pegZ + dz, g);
+    });
+    // 4 kệ nhỏ trên pegboard
+    var shelfYs = [1.62, 1.32, 1.02, 0.72];
+    shelfYs.forEach(function (y) {
+      box(0.17, 0.028, 0.46, lightWood, X0 + 0.125, y, pegZ, g);
+      [-0.18, 0.18].forEach(function (dz) {   // chốt đỡ kệ cắm vào lỗ pegboard
+        var pin = cyl(0.007, 0.007, 0.15, MAT.brass, X0 + 0.12, y - 0.035, pegZ + dz, g, 8);
+        pin.rotation.z = Math.PI / 2;
+      });
+    });
+    var ix = X0 + 0.13;   // x của đồ mỹ phẩm trên kệ
+    // kệ 1 (trên cùng): son môi + hộp phấn tròn + lọ nhỏ
+    cyl(0.016, 0.016, 0.055, M(0xc9a24f, 0.35, 0.8), ix, 1.662, pegZ - 0.15, g, 14);
+    cyl(0.011, 0.013, 0.035, M(0xc2556b, 0.55), ix, 1.707, pegZ - 0.15, g, 12);
+    cyl(0.014, 0.014, 0.07, M(0xe8ddd2, 0.5), ix, 1.67, pegZ - 0.07, g, 12);
+    cyl(0.045, 0.045, 0.022, M(0xd9b8a3, 0.45), ix, 1.646, pegZ + 0.08, g, 22);
+    cyl(0.04, 0.04, 0.01, M(0xe9cdb4, 0.6), ix, 1.662, pegZ + 0.08, g, 22);
+    // kệ 2: cọ trang điểm trong ống đựng + bảng phấn mắt
+    cyl(0.032, 0.028, 0.07, M(0x8a5a33, 0.7), ix, 1.37, pegZ - 0.14, g, 16);
+    [[-0.012, 0.16], [0.014, 0.13], [0, 0.19]].forEach(function (b, i) {
+      var brush = cyl(0.005, 0.006, b[1], M(0x5d3a1e, 0.6), ix + b[0], 1.4 + b[1] / 2, pegZ - 0.14 + (i - 1) * 0.016, g, 8);
+      brush.rotation.z = (i - 1) * 0.14;
+      var tip = add(new THREE.Mesh(new THREE.SphereGeometry(0.014, 12, 10),
+        M(i === 1 ? 0x3a2c22 : 0x9c6b4a, 0.95)), ix + b[0] - (i - 1) * 0.02, 1.415 + b[1], pegZ - 0.14 + (i - 1) * 0.016, g);
+      tip.scale.y = 1.5;
+    });
+    var palette = box(0.02, 0.15, 0.15, M(0xffffff, 0.6, 0, { map: paletteTex }), X0 + 0.085, 1.41, pegZ + 0.1, g);
+    palette.rotation.z = -0.1;
+    // kệ 3: chai nước hoa + tuýp kem
+    var perfume = rbox(0.055, 0.1, 0.07, 0.01,
+      new THREE.MeshStandardMaterial({ color: 0xd9a05e, roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.75 }),
+      ix, 1.085, pegZ - 0.12, g);
+    perfume.castShadow = false;
+    box(0.03, 0.035, 0.03, MAT.brass, ix, 1.152, pegZ - 0.12, g);
+    var tubeCream = cyl(0.02, 0.032, 0.13, M(0xf2e7d8, 0.6), ix, 1.1, pegZ + 0.1, g, 16);
+    tubeCream.scale.x = 0.55;
+    cyl(0.02, 0.02, 0.025, M(0xc9a24f, 0.4, 0.7), ix, 1.177, pegZ + 0.1, g, 14);
+    // kệ 4 (dưới cùng): gương để bàn nhỏ + sơn móng tay
+    var miniMirror = box(0.015, 0.13, 0.11, mirrorMat, X0 + 0.09, 0.81, pegZ - 0.1, g);
+    miniMirror.rotation.z = -0.16; miniMirror.castShadow = false;
+    box(0.09, 0.012, 0.12, MAT.brass, ix, 0.74, pegZ - 0.1, g);
+    cyl(0.02, 0.02, 0.045, M(0xc2556b, 0.35), ix, 0.757, pegZ + 0.12, g, 14);
+    box(0.022, 0.035, 0.022, MAT.black, ix, 0.797, pegZ + 0.12, g);
   })();
 
   /* ---------- TV giá đỡ easel chân chữ A đen có bánh xe + 2 kệ gỗ,
