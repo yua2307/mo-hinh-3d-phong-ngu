@@ -63,12 +63,15 @@
     background: #5a1f16; color: #ffe9e2; border-radius: 12px; padding: 12px 16px;
     font-size: 13px; line-height: 1.5;
   }
+  @media (max-width: 900px) {
+    #hint { bottom: calc(122px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))); }
+  }
   @media (max-width: 640px) {
     #title { padding: 10px 13px 9px; }
     #title h1 { font-size: 15px; }
     #title p { display: none; }
-    #toggles { top: auto; bottom: calc(172px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))); right: 10px; flex-direction: column; }
-    #hint { bottom: calc(122px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))); font-size: 11.5px; }
+    #toggles { top: auto; bottom: calc(208px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))); right: 10px; flex-direction: column; }
+    #hint { bottom: calc(158px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))); font-size: 11.5px; }
     #views { padding: 5px; gap: 2px; flex-wrap: wrap; }
     #views .sep { display: none; }
     button { padding: 8px 9px; font-size: 12.5px; }
@@ -89,7 +92,7 @@
   <button id="btn-labels" type="button" class="active" aria-pressed="true">Nhãn góc</button>
 </nav>
 
-<div id="hint">Kéo để xoay · Cuộn/chụm để zoom · Bấm gương để trượt</div>
+<div id="hint">Kéo để xoay · Cuộn/chụm để zoom · Bấm gương hoặc rèm</div>
 
 <nav class="chip" id="views" aria-label="Góc nhìn">
   <button type="button" data-view="overview">Toàn cảnh</button>
@@ -102,6 +105,9 @@
   <button type="button" data-view="top" class="active">Trên cao</button>
   <div class="sep"></div>
   <button type="button" id="btn-mirror" aria-pressed="false">Trượt gương</button>
+  <div class="sep"></div>
+  <button type="button" id="btn-blind-window" class="active" aria-pressed="true">Kéo rèm cửa sổ</button>
+  <button type="button" id="btn-blind-door" class="active" aria-pressed="true">Kéo rèm cửa</button>
 </nav>
 
 <div id="err" role="alert"></div>
@@ -498,8 +504,33 @@ const THREE = Object.assign({}, THREE_NS, { OrbitControls, RoundedBoxGeometry, R
   });
 
   /* ---------- Rèm cuốn trơn xám đậm, bát dán không khoan ----------
-     Gốc nhóm ở tâm trục cuốn, mặt trước +Z, vải thả xuống -Y dài `drop` */
-  function rollerBlind(width, drop) {
+     Gốc nhóm ở tâm trục cuốn, mặt trước +Z, vải thả xuống -Y dài `drop`.
+     Bấm vào rèm (hoặc nút điều khiển) để cuộn gọn lên ống / kéo xuống phủ kín:
+     `drop` chạy giữa minDrop (cuộn gọn) và fullDrop (phủ kín), mặc định là
+     mức kéo xuống ~2/3 như phòng thật. Hai rèm độc lập trong `blinds`. */
+  var blinds = {};
+  function applyBlind(b) {
+    var d = b.drop;
+    /* Ống cuốn dày lên khi vải cuộn vào, mỏng lại khi kéo xuống */
+    var rolled = 1 - (d - b.minDrop) / (b.fullDrop - b.minDrop);
+    rolled = Math.max(0, Math.min(1, rolled));
+    var r = 0.03 + 0.024 * rolled;
+    b.roll.scale.set(r / 0.032, 1, r / 0.032);
+    var fabricZ = 0.01 + r - 0.006;             // vải thả từ mặt trước ống cuốn
+    b.fabric.scale.y = d;
+    b.fabric.position.set(0, -d / 2 - 0.008, fabricZ);
+    b.fabricTex.repeat.set(3, Math.max(0.25, d * 2.6));  // giữ mật độ dệt khi vải dài/ngắn
+    /* Thanh đáy luôn nằm đúng mép dưới của vải */
+    b.bottomG.position.set(0, -(d + 0.025), fabricZ - 0.036);
+    /* Dây chuỗi dài/ngắn theo vị trí mép dưới (mức mặc định dài 0,58m như cũ) */
+    var chainLen = 0.58 * (0.32 + 0.68 * d / b.defaultDrop);
+    b.chainSides.forEach(function (side) {
+      side.scale.y = chainLen;
+      side.position.y = -chainLen / 2 - 0.01;
+    });
+    b.chainBottom.position.y = -chainLen - 0.01;
+  }
+  function rollerBlind(width, drop, fullDrop) {
     var g = new THREE.Group();
     [-1, 1].forEach(function (side) {           // bát dán đầu trục + tay đỡ
       box(0.04, 0.1, 0.018, MAT.darkMetal, side * (width / 2 + 0.012), 0.01, -0.045, g);
@@ -509,19 +540,34 @@ const THREE = Object.assign({}, THREE_NS, { OrbitControls, RoundedBoxGeometry, R
     });
     var roll = cyl(0.032, 0.032, width, MAT.blindRoll, 0, 0, 0.01, g, 22);  // trục + vải cuốn
     roll.rotation.z = Math.PI / 2;
-    box(width - 0.03, drop, 0.012, MAT.blind, 0, -drop / 2 - 0.01, 0.036, g); // vải trơn thả xuống
-    box(width - 0.03, 0.04, 0.024, MAT.darkMetal, 0, -drop - 0.025, 0.036, g); // thanh đáy
+    /* Vải trơn: hình hộp cao 1m rồi scale theo drop, texture riêng từng rèm */
+    var fabricTex = blindTex.clone();
+    fabricTex.wrapS = fabricTex.wrapT = THREE.RepeatWrapping;
+    fabricTex.needsUpdate = true;
+    var fabricMat = MAT.blind.clone();
+    fabricMat.map = fabricTex;
+    var fabric = box(width - 0.03, 1, 0.012, fabricMat, 0, 0, 0.036, g);
+    /* Thanh đáy + đầu bịt, nhóm riêng để chạy theo mép dưới vải */
+    var bottomG = new THREE.Group(); g.add(bottomG);
+    box(width - 0.03, 0.04, 0.024, MAT.darkMetal, 0, 0, 0.036, bottomG);
     [-1, 1].forEach(function (side) {
-      box(0.016, 0.042, 0.028, MAT.black, side * (width / 2 - 0.022), -drop - 0.025, 0.036, g);
+      box(0.016, 0.042, 0.028, MAT.black, side * (width / 2 - 0.022), 0, 0.036, bottomG);
     });
-    /* Dây chuỗi kéo vòng kín bên phải trục */
+    /* Dây chuỗi kéo vòng kín bên phải trục, dài theo mép dưới rèm */
     var chainX = width / 2 + 0.028;
-    [0.004, 0.04].forEach(function (dz) {
-      cyl(0.0035, 0.0035, 0.58, MAT.chain, chainX, -0.3, dz, g, 6);
+    var chainSides = [0.004, 0.04].map(function (dz) {
+      return cyl(0.0035, 0.0035, 1, MAT.chain, chainX, 0, dz, g, 6);
     });
-    var chainBottom = cyl(0.0035, 0.0035, 0.04, MAT.chain, chainX, -0.59, 0.022, g, 6);
+    var chainBottom = cyl(0.0035, 0.0035, 0.04, MAT.chain, chainX, 0, 0.022, g, 6);
     chainBottom.rotation.x = Math.PI / 2;
-    return g;
+    var b = {
+      group: g, width: width, defaultDrop: drop, fullDrop: fullDrop, minDrop: 0.055,
+      drop: drop, from: drop, to: drop, elapsed: 0, dur: 0, down: true,
+      roll: roll, fabric: fabric, fabricTex: fabricTex, bottomG: bottomG,
+      chainSides: chainSides, chainBottom: chainBottom
+    };
+    applyBlind(b);
+    return b;
   }
 
   /* ---------- Cửa sổ lùa khung nhôm đen kính mờ + rèm cuốn xám đậm phủ bì ---------- */
@@ -546,10 +592,11 @@ const THREE = Object.assign({}, THREE_NS, { OrbitControls, RoundedBoxGeometry, R
     box(0.07, h + 0.07, 0.07, fm, cx - w / 2 - 0.035, cy, z + 0.035, g);
     box(0.07, h + 0.07, 0.07, fm, cx + w / 2 + 0.035, cy, z + 0.035, g);
     box(0.028, 0.17, 0.032, fm, cx - 0.055, cy, z + 0.068, g);   // tay nắm móc cánh lùa
-    /* Rèm cuốn trơn xám đậm lắp phủ bì phía trên khung, kéo xuống khoảng 2/3 cửa sổ */
-    var blind = rollerBlind(w + 0.26, 1.08);
-    blind.position.set(cx, cy + h / 2 + 0.15, z + 0.13);
-    g.add(blind);
+    /* Rèm cuốn trơn xám đậm lắp phủ bì phía trên khung, kéo xuống khoảng 2/3
+       cửa sổ; kéo hết xuống phủ kín kính (drop 1,58m tới bậu cửa) */
+    blinds.window = rollerBlind(w + 0.26, 1.08, 1.58);
+    blinds.window.group.position.set(cx, cy + h / 2 + 0.15, z + 0.13);
+    g.add(blinds.window.group);
     /* Đèn tuýp dài phát sáng trên tường cửa sổ, phía trên rèm */
     box(1.3, 0.045, 0.07, MAT.white, cx + 0.08, 2.7, z + 0.06, g);
     var tubeMesh = cyl(0.021, 0.021, 1.22, tubeLightMat, cx + 0.08, 2.665, z + 0.075, g, 14);
@@ -1011,11 +1058,12 @@ const THREE = Object.assign({}, THREE_NS, { OrbitControls, RoundedBoxGeometry, R
     lever.rotation.z = Math.PI / 2;
     cyl(0.014, 0.014, 0.014, MAT.darkMetal, x + 0.37, 0.945, z - 0.075, g, 12).rotation.x = Math.PI / 2;
     /* Rèm cuốn trơn xám đậm dán mặt trong cửa, phủ đúng phần kính (không che
-       tay nắm), kéo xuống khoảng 2/3; vải sát kính, tay nắm nằm phía trước rèm */
-    var blind = rollerBlind(0.7, 1.32);
-    blind.rotation.y = Math.PI;                 // mặt trước quay vào phòng (-Z)
-    blind.position.set(x, 2.0, z - 0.045);
-    g.add(blind);
+       tay nắm), kéo xuống khoảng 2/3; vải sát kính, tay nắm nằm phía trước rèm.
+       Kéo hết xuống phủ kín kính (drop 1,84m tới thanh ngang dưới cánh cửa) */
+    blinds.door = rollerBlind(0.7, 1.32, 1.84);
+    blinds.door.group.rotation.y = Math.PI;     // mặt trước quay vào phòng (-Z)
+    blinds.door.group.position.set(x, 2.0, z - 0.045);
+    g.add(blinds.door.group);
   })();
 
   /* Đèn trần ốp trần */
@@ -1163,20 +1211,52 @@ const THREE = Object.assign({}, THREE_NS, { OrbitControls, RoundedBoxGeometry, R
   }
   btnMirror.addEventListener("click", toggleMirror);
 
+  /* ---------- Kéo rèm: bấm vào từng rèm hoặc nút "Kéo rèm ..." ----------
+     Mặc định cả hai đang kéo xuống ~2/3 (aria-pressed = true); bấm lần đầu
+     cuộn gọn lên ống, bấm nữa kéo xuống phủ kín. Hai rèm độc lập. */
+  var blindButtons = {
+    window: document.getElementById("btn-blind-window"),
+    door: document.getElementById("btn-blind-door")
+  };
+  function toggleBlind(key) {
+    var b = blinds[key];
+    if (!b) return;
+    b.down = !b.down;
+    b.from = b.drop;
+    b.to = b.down ? b.fullDrop : b.minDrop;
+    b.elapsed = 0;
+    // ~0,8 giây cho trọn hành trình, đảo chiều giữa chừng thì ngắn lại theo quãng còn lại
+    b.dur = reduceMotion ? 0.01
+      : Math.max(0.15, 0.8 * Math.abs(b.to - b.from) / (b.fullDrop - b.minDrop));
+    blindButtons[key].classList.toggle("active", b.down);
+    blindButtons[key].setAttribute("aria-pressed", String(b.down));
+  }
+  Object.keys(blindButtons).forEach(function (key) {
+    blindButtons[key].addEventListener("click", function () { toggleBlind(key); });
+  });
+
   var raycaster = new THREE.Raycaster();
   var pointerNdc = new THREE.Vector2();
-  function mirrorHit(e) {
-    if (!mirrorSlide.group) return false;
+  function objectHit(obj, e) {
+    if (!obj) return false;
     var rect = renderer.domElement.getBoundingClientRect();
     pointerNdc.set(
       ((e.clientX - rect.left) / rect.width) * 2 - 1,
       -((e.clientY - rect.top) / rect.height) * 2 + 1
     );
     raycaster.setFromCamera(pointerNdc, camera);
-    return raycaster.intersectObject(mirrorSlide.group, true).length > 0;
+    return raycaster.intersectObject(obj, true).length > 0;
   }
-  // Chỉ tính là bấm gương khi thả tay gần như không di chuyển;
-  // kéo bắt đầu từ gương vẫn xoay phòng như thường
+  function mirrorHit(e) { return objectHit(mirrorSlide.group, e); }
+  function blindHitKey(e) {
+    var keys = Object.keys(blinds);
+    for (var i = 0; i < keys.length; i++) {
+      if (objectHit(blinds[keys[i]].group, e)) return keys[i];
+    }
+    return null;
+  }
+  // Chỉ tính là bấm gương/rèm khi thả tay gần như không di chuyển;
+  // kéo bắt đầu từ gương/rèm vẫn xoay phòng như thường
   var press = null;
   renderer.domElement.addEventListener("pointerdown", function (e) {
     if (press) { press.valid = false; return; }   // ngón thứ hai: chụm zoom, không phải bấm
@@ -1190,6 +1270,10 @@ const THREE = Object.assign({}, THREE_NS, { OrbitControls, RoundedBoxGeometry, R
     if (moved >= 7) { activeView = null; return; }   // đã kéo xoay: bỏ trạng thái góc nhìn
     if (!wasPress) return;
     if (mirrorHit(e)) toggleMirror();
+    else {
+      var blindKey = blindHitKey(e);
+      if (blindKey) toggleBlind(blindKey);
+    }
     // Bấm không kéo thì camera không đổi: giữ nguyên nút góc nhìn đang chọn
     if (activeView) {
       document.querySelectorAll("#views button[data-view]").forEach(function (b) {
@@ -1200,7 +1284,7 @@ const THREE = Object.assign({}, THREE_NS, { OrbitControls, RoundedBoxGeometry, R
   renderer.domElement.addEventListener("pointercancel", function () { press = null; });
   renderer.domElement.addEventListener("pointermove", function (e) {
     if (e.buttons) return;
-    renderer.domElement.style.cursor = mirrorHit(e) ? "pointer" : "";
+    renderer.domElement.style.cursor = (mirrorHit(e) || blindHitKey(e)) ? "pointer" : "";
   });
 
   function fitFov() {
@@ -1238,6 +1322,16 @@ const THREE = Object.assign({}, THREE_NS, { OrbitControls, RoundedBoxGeometry, R
       if (mirrorSlide.group) mirrorSlide.group.position.z = mirrorSlide.travel * mirrorSlide.t;
       if (mk >= 1) { mirrorSlide.t = mirrorSlide.to; mirrorSlide.dur = 0; }
     }
+    Object.keys(blinds).forEach(function (key) {
+      var b = blinds[key];
+      if (b.dur > 0 && b.drop !== b.to) {
+        b.elapsed += dt;
+        var bk = Math.min(b.elapsed / b.dur, 1);
+        b.drop = b.from + (b.to - b.from) * easeInOut(bk);  // êm cả lúc bắt đầu kéo lẫn khi dừng
+        applyBlind(b);
+        if (bk >= 1) { b.drop = b.to; applyBlind(b); b.dur = 0; }
+      }
+    });
     if (dayState.t !== dayState.target) {
       var dir = dayState.target > dayState.t ? 1 : -1;
       dayState.t = Math.max(0, Math.min(1, dayState.t + dir * dt / 0.9));
