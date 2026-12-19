@@ -48,6 +48,23 @@
   button:focus-visible { outline: 2px solid #f0b27a; outline-offset: 2px; }
   .sep { width: 1px; align-self: stretch; margin: 6px 2px; background: rgba(243,234,217,.18); }
 
+  /* Nhãn góc A/B/C/D: overlay 2D chiếu từ vị trí 3D, kích thước cố định,
+     đĩa kem + chữ nâu đậm + viền cam đất nên rõ cả buổi tối lẫn ban ngày */
+  #corner-labels { position: fixed; inset: 0; z-index: 8; pointer-events: none; overflow: hidden; }
+  .corner-label {
+    position: absolute; left: 0; top: 0;
+    width: 40px; height: 40px; border-radius: 50%;
+    display: grid; place-items: center;
+    background: #fff7e8; color: #3a2415;
+    border: 3px solid #b3542e;
+    box-shadow: 0 0 0 2px rgba(255, 247, 232, .85), 0 5px 16px rgba(20, 10, 4, .55);
+    font-size: 20px; font-weight: 800; line-height: 1;
+    will-change: transform;
+  }
+  @media (max-width: 640px) {
+    .corner-label { width: 35px; height: 35px; font-size: 17px; border-width: 2.5px; }
+  }
+
   #hint {
     position: fixed; z-index: 9; left: 50%; transform: translateX(-50%);
     bottom: calc(74px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
@@ -91,6 +108,13 @@
   <button id="btn-spin" type="button" aria-pressed="false">Tự xoay</button>
   <button id="btn-labels" type="button" class="active" aria-pressed="true">Nhãn góc</button>
 </nav>
+
+<div id="corner-labels" aria-hidden="true">
+  <div class="corner-label" data-corner="A">A</div>
+  <div class="corner-label" data-corner="B">B</div>
+  <div class="corner-label" data-corner="C">C</div>
+  <div class="corner-label" data-corner="D">D</div>
+</div>
 
 <div id="hint">Kéo để xoay · Cuộn/chụm để zoom · Bấm rèm để kéo</div>
 
@@ -941,27 +965,65 @@ const THREE = Object.assign({}, THREE_NS, { OrbitControls, RoundedBoxGeometry, R
   var ceilLampMat = M(0xf6ead2, 0.7, 0, { emissive: 0xffd9a0, emissiveIntensity: 0.3 });
   cyl(0.22, 0.26, 0.055, ceilLampMat, 0, H - 0.035, -0.2).castShadow = false;
 
-  /* ---------- Nhãn 4 góc A / B / C / D ---------- */
-  var labelGroup = new THREE.Group(); scene.add(labelGroup);
-  function cornerLabel(letter, x, z) {
-    var tex = canvasTex(160, 160, function (g) {
-      g.beginPath(); g.arc(80, 80, 68, 0, Math.PI * 2);
-      g.fillStyle = "rgba(43,29,20,.9)"; g.fill();
-      g.lineWidth = 6; g.strokeStyle = "#b3542e"; g.stroke();
-      g.fillStyle = "#f7ecd7"; g.font = "700 78px system-ui, sans-serif";
-      g.textAlign = "center"; g.textBaseline = "middle";
-      g.fillText(letter, 80, 84);
+  /* ---------- Nhãn 4 góc A / B / C / D ----------
+     Overlay 2D chiếu từ điểm neo ngay ngoài mỗi góc: luôn vẽ trên cùng
+     (không bị tường/đồ che), kích thước cố định trên màn hình nên đọc rõ
+     cả ở góc trên cao xa lẫn khi zoom gần, và kẹp trong khung hình để
+     không bị cắt mất ở mép. Nhãn của góc camera đang đứng sát sẽ ẩn đi
+     để không che tầm nhìn trong các góc nhìn A/B/C/D. */
+  var cornerLabelBox = document.getElementById("corner-labels");
+  var labelsVisible = true;
+  var cornerAnchors = {
+    A: new THREE.Vector3(X1 + 0.42, 0.5, Z0 - 0.42),
+    B: new THREE.Vector3(X0 - 0.42, 0.5, Z1 + 0.42),
+    C: new THREE.Vector3(X0 - 0.42, 0.5, Z0 - 0.42),
+    D: new THREE.Vector3(X1 + 0.42, 0.5, Z1 + 0.42)
+  };
+  var cornerLabels = Array.prototype.map.call(
+    cornerLabelBox.querySelectorAll(".corner-label"),
+    function (el) { return { el: el, pos: cornerAnchors[el.getAttribute("data-corner")] }; }
+  );
+  var labelTmp = new THREE.Vector3(), labelDir = new THREE.Vector3(), labelTo = new THREE.Vector3();
+  var labelChips = ["title", "toggles", "views"].map(function (id) {
+    return document.getElementById(id);
+  });
+  function updateCornerLabels() {
+    if (!labelsVisible) return;
+    var w = window.innerWidth, h = window.innerHeight, margin = 27, radius = 22;
+    var chipRects = labelChips.map(function (chip) { return chip.getBoundingClientRect(); });
+    camera.getWorldDirection(labelDir);
+    cornerLabels.forEach(function (label) {
+      labelTo.copy(label.pos).sub(camera.position);
+      var dist = labelTo.length();
+      if (dist < 1.5 || labelTo.dot(labelDir) <= 0.25) {   // sau lưng / quá sát camera
+        label.el.style.display = "none";
+        return;
+      }
+      labelTmp.copy(label.pos).project(camera);
+      var x = (labelTmp.x * 0.5 + 0.5) * w;
+      var y = (-labelTmp.y * 0.5 + 0.5) * h;
+      /* Tránh bị các thanh điều khiển che: đẩy nhãn ra cạnh gần nhất
+         của thanh vừa đủ để lộ trọn đĩa (vd nhãn D cạnh cụm nút phải
+         trên điện thoại được đẩy xuống dưới cụm nút) */
+      chipRects.forEach(function (rect) {
+        if (x > rect.left - radius && x < rect.right + radius &&
+            y > rect.top - radius && y < rect.bottom + radius) {
+          var pushes = [
+            { d: x - (rect.left - radius), apply: function () { x = rect.left - radius; } },
+            { d: (rect.right + radius) - x, apply: function () { x = rect.right + radius; } },
+            { d: y - (rect.top - radius), apply: function () { y = rect.top - radius; } },
+            { d: (rect.bottom + radius) - y, apply: function () { y = rect.bottom + radius; } }
+          ];
+          pushes.sort(function (a, b) { return a.d - b.d; })[0].apply();
+        }
+      });
+      x = Math.max(margin, Math.min(w - margin, x));
+      y = Math.max(margin, Math.min(h - margin, y));
+      label.el.style.display = "grid";
+      label.el.style.transform =
+        "translate(" + x.toFixed(1) + "px," + y.toFixed(1) + "px) translate(-50%,-50%)";
     });
-    var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: true }));
-    sp.scale.set(0.36, 0.36, 1);
-    sp.position.set(x, 0.45, z);
-    sp.renderOrder = 20;
-    labelGroup.add(sp);
   }
-  cornerLabel("A", X1 + 0.38, Z0 - 0.38);
-  cornerLabel("B", X0 - 0.38, Z1 + 0.38);
-  cornerLabel("C", X0 - 0.38, Z0 - 0.38);
-  cornerLabel("D", X1 + 0.38, Z1 + 0.38);
 
   /* ---------- Ánh sáng vàng ấm: ban ngày / buổi tối ---------- */
   var hemi = new THREE.HemisphereLight(0xfff0da, 0x9a7c5e, 0.72);
@@ -1062,9 +1124,10 @@ const THREE = Object.assign({}, THREE_NS, { OrbitControls, RoundedBoxGeometry, R
   });
   var btnLabels = document.getElementById("btn-labels");
   btnLabels.addEventListener("click", function () {
-    labelGroup.visible = !labelGroup.visible;
-    btnLabels.classList.toggle("active", labelGroup.visible);
-    btnLabels.setAttribute("aria-pressed", String(labelGroup.visible));
+    labelsVisible = !labelsVisible;
+    cornerLabelBox.style.display = labelsVisible ? "" : "none";
+    btnLabels.classList.toggle("active", labelsVisible);
+    btnLabels.setAttribute("aria-pressed", String(labelsVisible));
   });
 
   var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -1185,6 +1248,7 @@ const THREE = Object.assign({}, THREE_NS, { OrbitControls, RoundedBoxGeometry, R
     }
     controls.update();
     renderer.render(scene, camera);
+    updateCornerLabels();
   }
   animate();
   }
