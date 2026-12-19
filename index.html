@@ -83,7 +83,7 @@
 
 <header class="chip" id="title">
   <h1>Phòng ngủ hiện tại — PVC vân gỗ sáng</h1>
-  <p><b>A</b> giường dưới máy lạnh · <b>C</b> bàn + kệ sách sát góc cửa sổ · <b>D</b> TV giá easel + loa W39 đối diện giường · <b>B</b> cửa kính mờ · rèm cuốn xám đậm ở cửa sổ &amp; cửa ra vào · gương trượt tường trái B–C</p>
+  <p><b>A</b> giường dưới máy lạnh · <b>C</b> bàn + kệ sách sát góc cửa sổ · <b>D</b> TV giá easel + loa W39 đối diện giường · <b>B</b> cửa kính mờ · rèm cuốn xám đậm ở cửa sổ &amp; cửa ra vào</p>
 </header>
 
 <nav class="chip" id="toggles" aria-label="Tuỳ chọn hiển thị">
@@ -92,7 +92,7 @@
   <button id="btn-labels" type="button" class="active" aria-pressed="true">Nhãn góc</button>
 </nav>
 
-<div id="hint">Kéo để xoay · Cuộn/chụm để zoom · Bấm gương hoặc rèm</div>
+<div id="hint">Kéo để xoay · Cuộn/chụm để zoom · Bấm rèm để kéo</div>
 
 <nav class="chip" id="views" aria-label="Góc nhìn">
   <button type="button" data-view="overview">Toàn cảnh</button>
@@ -103,8 +103,6 @@
   <button type="button" data-view="D">Góc D</button>
   <div class="sep"></div>
   <button type="button" data-view="top" class="active">Trên cao</button>
-  <div class="sep"></div>
-  <button type="button" id="btn-mirror" aria-pressed="false">Trượt gương</button>
   <div class="sep"></div>
   <button type="button" id="btn-blind-window" class="active" aria-pressed="true">Kéo rèm cửa sổ</button>
   <button type="button" id="btn-blind-door" class="active" aria-pressed="true">Kéo rèm cửa</button>
@@ -815,133 +813,6 @@ const THREE = Object.assign({}, THREE_NS, { OrbitControls, RoundedBoxGeometry, R
     }
   })();
 
-  /* ---------- Bộ gương treo tường trái B–C: tấm gỗ sáng pegboard,
-     một bên gương trượt kính 3mm (phía cửa B, trượt mở về phía bàn C),
-     một bên 4 kệ nhỏ để mỹ phẩm + móc treo phía trên ---------- */
-  var pegTex = canvasTex(256, 512, function (g, w, h) {
-    g.fillStyle = "#dbbc8f"; g.fillRect(0, 0, w, h);
-    for (var i = 0; i < 44; i++) {
-      g.strokeStyle = Math.random() < 0.7 ? "#bb955f" : "#efdbb2";
-      g.globalAlpha = 0.1 + Math.random() * 0.22;
-      g.lineWidth = 0.8 + Math.random() * 2.6;
-      var x = Math.random() * w;
-      g.beginPath(); g.moveTo(x, 0);
-      g.bezierCurveTo(x + (Math.random() * 8 - 4), h * 0.33, x + (Math.random() * 8 - 4), h * 0.66, x, h);
-      g.stroke();
-    }
-    g.globalAlpha = 1;
-    g.fillStyle = "#8a6a3e";
-    for (var r = 0; r < 15; r++) for (var c = 0; c < 7; c++) {
-      g.beginPath();
-      g.arc(22 + c * 35, 24 + r * 33, 3.4, 0, Math.PI * 2);
-      g.fill();
-    }
-  });
-  var paletteTex = canvasTex(128, 128, function (g, w, h) {
-    g.fillStyle = "#3a2c22"; g.fillRect(0, 0, w, h);
-    var shades = ["#e8c9a8", "#c98a5e", "#a85f3d", "#7a4630", "#e3b7b0", "#c47b7b", "#96604a", "#5d3a2a", "#f0ddc4"];
-    for (var r = 0; r < 3; r++) for (var c = 0; c < 3; c++) {
-      g.fillStyle = shades[r * 3 + c];
-      g.fillRect(10 + c * 38, 10 + r * 38, 32, 32);
-    }
-  });
-  /* Trạng thái trượt gương: t = 0 đóng (phía cửa B), t = 1 trượt sang che kệ mỹ phẩm */
-  var mirrorSlide = { group: null, travel: 0, t: 0, from: 0, to: 0, elapsed: 0, dur: 0, open: false };
-  (function mirrorUnit() {
-    var g = new THREE.Group(); room.add(g);
-    var cz = 1.35;                       // sát cửa góc B (ô khoanh đỏ), gương trượt mở về phía bàn C
-    var panelH = 1.5, panelY = 1.28;     // tấm cao 1.5m, mép dưới cách sàn 0.53m
-    var halfW = 0.56;
-    var pegZ = cz - 0.29, mirZ = cz + 0.29;
-    var lightWood = M(0xe2c294, 0.8);
-    var pegMat = M(0xffffff, 0.82, 0, { map: pegTex });
-    // tấm lưng gỗ sáng sau gương + tấm pegboard bên kệ mỹ phẩm
-    box(0.035, panelH, halfW, lightWood, X0 + 0.035, panelY, mirZ, g);
-    var peg = box(0.04, panelH, halfW, pegMat, X0 + 0.04, panelY, pegZ, g);
-    peg.castShadow = true;
-    // ray trượt kim loại trên/dưới chạy suốt chiều rộng bộ gương, ôm ra
-    // phía trước kệ mỹ phẩm để tấm gương trượt qua không đụng đồ trên kệ
-    [panelY + panelH / 2 + 0.025, panelY - panelH / 2 - 0.025].forEach(function (y) {
-      box(0.24, 0.035, halfW * 2 + 0.1, MAT.darkMetal, X0 + 0.12, y, cz, g);
-    });
-    // tấm gương trượt: nhóm riêng để trượt ngang trên ray, từ phía cửa B
-    // (mirZ) sang che phần kệ mỹ phẩm (pegZ) và ngược lại
-    var mirrorMat = new THREE.MeshStandardMaterial({
-      color: 0xe8f0f2, roughness: 0.06, metalness: 0.92, envMapIntensity: 1.35
-    });
-    var slideG = new THREE.Group(); g.add(slideG);
-    mirrorSlide.group = slideG;
-    mirrorSlide.travel = pegZ - mirZ;
-    box(0.008, panelH - 0.02, halfW - 0.005, MAT.darkMetal, X0 + 0.193, panelY, mirZ, slideG); // khung viền sau gương
-    var mirror = box(0.012, panelH - 0.06, halfW - 0.04, mirrorMat, X0 + 0.2, panelY, mirZ, slideG);
-    mirror.castShadow = false;
-    // vệt sáng chéo trên mặt gương
-    var sheen = plane(0.16, panelH - 0.2,
-      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.16, depthWrite: false }),
-      X0 + 0.208, panelY, mirZ + 0.08, slideG);
-    sheen.rotation.y = Math.PI / 2;
-    var sheen2 = plane(0.07, panelH - 0.35,
-      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.1, depthWrite: false }),
-      X0 + 0.208, panelY, mirZ - 0.1, slideG);
-    sheen2.rotation.y = Math.PI / 2;
-    // tay nắm dọc ở mép gương phía kệ mỹ phẩm — điểm kéo trượt
-    var gripZ = mirZ - 0.21;
-    cyl(0.011, 0.011, 0.36, MAT.brass, X0 + 0.232, panelY, gripZ, slideG, 12);
-    [-0.15, 0.15].forEach(function (dy) {
-      var post = cyl(0.007, 0.007, 0.032, MAT.brass, X0 + 0.218, panelY + dy, gripZ, slideG, 8);
-      post.rotation.z = Math.PI / 2;
-    });
-    // 3 móc treo gỗ phía trên kệ mỹ phẩm
-    [-0.17, 0, 0.17].forEach(function (dz) {
-      var pegHook = cyl(0.011, 0.013, 0.11, lightWood, X0 + 0.1, panelY + 0.6, pegZ + dz, g, 10);
-      pegHook.rotation.z = Math.PI / 2 - 0.5;
-      add(new THREE.Mesh(new THREE.SphereGeometry(0.017, 12, 10), lightWood),
-        X0 + 0.145, panelY + 0.628, pegZ + dz, g);
-    });
-    // 4 kệ nhỏ trên pegboard
-    var shelfYs = [1.62, 1.32, 1.02, 0.72];
-    shelfYs.forEach(function (y) {
-      box(0.12, 0.028, 0.46, lightWood, X0 + 0.12, y, pegZ, g);
-      [-0.18, 0.18].forEach(function (dz) {   // chốt đỡ kệ cắm vào lỗ pegboard
-        var pin = cyl(0.007, 0.007, 0.11, MAT.brass, X0 + 0.105, y - 0.035, pegZ + dz, g, 8);
-        pin.rotation.z = Math.PI / 2;
-      });
-    });
-    var ix = X0 + 0.12;   // x của đồ mỹ phẩm trên kệ, lùi sau mặt gương trượt
-    // kệ 1 (trên cùng): son môi + hộp phấn tròn + lọ nhỏ
-    cyl(0.016, 0.016, 0.055, M(0xc9a24f, 0.35, 0.8), ix, 1.662, pegZ - 0.15, g, 14);
-    cyl(0.011, 0.013, 0.035, M(0xc2556b, 0.55), ix, 1.707, pegZ - 0.15, g, 12);
-    cyl(0.014, 0.014, 0.07, M(0xe8ddd2, 0.5), ix, 1.67, pegZ - 0.07, g, 12);
-    cyl(0.045, 0.045, 0.022, M(0xd9b8a3, 0.45), ix, 1.646, pegZ + 0.08, g, 22);
-    cyl(0.04, 0.04, 0.01, M(0xe9cdb4, 0.6), ix, 1.662, pegZ + 0.08, g, 22);
-    // kệ 2: cọ trang điểm trong ống đựng + bảng phấn mắt
-    cyl(0.032, 0.028, 0.07, M(0x8a5a33, 0.7), ix, 1.37, pegZ - 0.14, g, 16);
-    [[-0.012, 0.16], [0.014, 0.13], [0, 0.19]].forEach(function (b, i) {
-      var brush = cyl(0.005, 0.006, b[1], M(0x5d3a1e, 0.6), ix + b[0], 1.4 + b[1] / 2, pegZ - 0.14 + (i - 1) * 0.016, g, 8);
-      brush.rotation.z = (i - 1) * 0.14;
-      var tip = add(new THREE.Mesh(new THREE.SphereGeometry(0.014, 12, 10),
-        M(i === 1 ? 0x3a2c22 : 0x9c6b4a, 0.95)), ix + b[0] - (i - 1) * 0.02, 1.415 + b[1], pegZ - 0.14 + (i - 1) * 0.016, g);
-      tip.scale.y = 1.5;
-    });
-    var palette = box(0.02, 0.15, 0.15, M(0xffffff, 0.6, 0, { map: paletteTex }), X0 + 0.085, 1.41, pegZ + 0.1, g);
-    palette.rotation.z = -0.1;
-    // kệ 3: chai nước hoa + tuýp kem
-    var perfume = rbox(0.055, 0.1, 0.07, 0.01,
-      new THREE.MeshStandardMaterial({ color: 0xd9a05e, roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.75 }),
-      ix, 1.085, pegZ - 0.12, g);
-    perfume.castShadow = false;
-    box(0.03, 0.035, 0.03, MAT.brass, ix, 1.152, pegZ - 0.12, g);
-    var tubeCream = cyl(0.02, 0.032, 0.13, M(0xf2e7d8, 0.6), ix, 1.1, pegZ + 0.1, g, 16);
-    tubeCream.scale.x = 0.55;
-    cyl(0.02, 0.02, 0.025, M(0xc9a24f, 0.4, 0.7), ix, 1.177, pegZ + 0.1, g, 14);
-    // kệ 4 (dưới cùng): gương để bàn nhỏ + sơn móng tay
-    var miniMirror = box(0.015, 0.13, 0.11, mirrorMat, X0 + 0.09, 0.81, pegZ - 0.1, g);
-    miniMirror.rotation.z = -0.16; miniMirror.castShadow = false;
-    box(0.09, 0.012, 0.12, MAT.brass, ix, 0.74, pegZ - 0.1, g);
-    cyl(0.02, 0.02, 0.045, M(0xc2556b, 0.35), ix, 0.757, pegZ + 0.12, g, 14);
-    box(0.022, 0.035, 0.022, MAT.black, ix, 0.797, pegZ + 0.12, g);
-  })();
-
   /* ---------- TV giá đỡ easel chân chữ A đen có bánh xe + 2 kệ gỗ,
      góc D đối diện giường ---------- */
   var tvScreenMat = new THREE.MeshBasicMaterial({ map: tvTex });
@@ -1196,20 +1067,7 @@ const THREE = Object.assign({}, THREE_NS, { OrbitControls, RoundedBoxGeometry, R
     btnLabels.setAttribute("aria-pressed", String(labelGroup.visible));
   });
 
-  /* ---------- Trượt gương: bấm vào gương hoặc nút "Trượt gương" ---------- */
-  var btnMirror = document.getElementById("btn-mirror");
   var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  function toggleMirror() {
-    mirrorSlide.open = !mirrorSlide.open;
-    mirrorSlide.from = mirrorSlide.t;
-    mirrorSlide.to = mirrorSlide.open ? 1 : 0;
-    mirrorSlide.elapsed = 0;
-    // ~0,8 giây cho trọn hành trình, đảo chiều giữa chừng thì ngắn lại theo quãng còn lại
-    mirrorSlide.dur = reduceMotion ? 0.01 : Math.max(0.15, 0.8 * Math.abs(mirrorSlide.to - mirrorSlide.from));
-    btnMirror.classList.toggle("active", mirrorSlide.open);
-    btnMirror.setAttribute("aria-pressed", String(mirrorSlide.open));
-  }
-  btnMirror.addEventListener("click", toggleMirror);
 
   /* ---------- Kéo rèm: bấm vào từng rèm hoặc nút "Kéo rèm ..." ----------
      Mặc định cả hai đang kéo xuống ~2/3 (aria-pressed = true); bấm lần đầu
@@ -1247,7 +1105,6 @@ const THREE = Object.assign({}, THREE_NS, { OrbitControls, RoundedBoxGeometry, R
     raycaster.setFromCamera(pointerNdc, camera);
     return raycaster.intersectObject(obj, true).length > 0;
   }
-  function mirrorHit(e) { return objectHit(mirrorSlide.group, e); }
   function blindHitKey(e) {
     var keys = Object.keys(blinds);
     for (var i = 0; i < keys.length; i++) {
@@ -1255,8 +1112,8 @@ const THREE = Object.assign({}, THREE_NS, { OrbitControls, RoundedBoxGeometry, R
     }
     return null;
   }
-  // Chỉ tính là bấm gương/rèm khi thả tay gần như không di chuyển;
-  // kéo bắt đầu từ gương/rèm vẫn xoay phòng như thường
+  // Chỉ tính là bấm rèm khi thả tay gần như không di chuyển;
+  // kéo bắt đầu từ rèm vẫn xoay phòng như thường
   var press = null;
   renderer.domElement.addEventListener("pointerdown", function (e) {
     if (press) { press.valid = false; return; }   // ngón thứ hai: chụm zoom, không phải bấm
@@ -1269,11 +1126,8 @@ const THREE = Object.assign({}, THREE_NS, { OrbitControls, RoundedBoxGeometry, R
     press = null;
     if (moved >= 7) { activeView = null; return; }   // đã kéo xoay: bỏ trạng thái góc nhìn
     if (!wasPress) return;
-    if (mirrorHit(e)) toggleMirror();
-    else {
-      var blindKey = blindHitKey(e);
-      if (blindKey) toggleBlind(blindKey);
-    }
+    var blindKey = blindHitKey(e);
+    if (blindKey) toggleBlind(blindKey);
     // Bấm không kéo thì camera không đổi: giữ nguyên nút góc nhìn đang chọn
     if (activeView) {
       document.querySelectorAll("#views button[data-view]").forEach(function (b) {
@@ -1284,7 +1138,7 @@ const THREE = Object.assign({}, THREE_NS, { OrbitControls, RoundedBoxGeometry, R
   renderer.domElement.addEventListener("pointercancel", function () { press = null; });
   renderer.domElement.addEventListener("pointermove", function (e) {
     if (e.buttons) return;
-    renderer.domElement.style.cursor = (mirrorHit(e) || blindHitKey(e)) ? "pointer" : "";
+    renderer.domElement.style.cursor = blindHitKey(e) ? "pointer" : "";
   });
 
   function fitFov() {
@@ -1313,14 +1167,6 @@ const THREE = Object.assign({}, THREE_NS, { OrbitControls, RoundedBoxGeometry, R
       camera.position.lerpVectors(tween.fromPos, tween.toPos, k);
       controls.target.lerpVectors(tween.fromTgt, tween.toTgt, k);
       if (tween.t >= 1) tween = null;
-    }
-    if (mirrorSlide.dur > 0 && mirrorSlide.t !== mirrorSlide.to) {
-      mirrorSlide.elapsed += dt;
-      var mk = Math.min(mirrorSlide.elapsed / mirrorSlide.dur, 1);
-      var me = 1 - Math.pow(1 - mk, 3);   // giảm tốc ở cuối như ray trượt thật
-      mirrorSlide.t = mirrorSlide.from + (mirrorSlide.to - mirrorSlide.from) * me;
-      if (mirrorSlide.group) mirrorSlide.group.position.z = mirrorSlide.travel * mirrorSlide.t;
-      if (mk >= 1) { mirrorSlide.t = mirrorSlide.to; mirrorSlide.dur = 0; }
     }
     Object.keys(blinds).forEach(function (key) {
       var b = blinds[key];
