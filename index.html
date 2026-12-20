@@ -100,7 +100,7 @@
 
 <header class="chip" id="title">
   <h1>Phòng ngủ hiện tại — PVC vân gỗ sáng</h1>
-  <p><b>A</b> giường dưới máy lạnh · <b>C</b> bàn + kệ sách sát góc cửa sổ · <b>D</b> TV giá easel + loa W39 đối diện giường · <b>B</b> cửa kính mờ · rèm cuốn xám đậm ở cửa sổ &amp; cửa ra vào</p>
+  <p><b>A</b> giường dưới máy lạnh · <b>C</b> bàn + kệ sách sát góc cửa sổ · <b>D</b> TV giá easel + loa W39 đối diện giường · <b>B</b> cửa dán film xám đậm mặt ngoài · rèm cuốn xám đậm ở cửa sổ</p>
 </header>
 
 <nav class="chip" id="toggles" aria-label="Tuỳ chọn hiển thị">
@@ -129,7 +129,6 @@
   <button type="button" data-view="top" class="active">Trên cao</button>
   <div class="sep"></div>
   <button type="button" id="btn-blind-window" class="active" aria-pressed="true">Kéo rèm cửa sổ</button>
-  <button type="button" id="btn-blind-door" class="active" aria-pressed="true">Kéo rèm cửa</button>
 </nav>
 
 <div id="err" role="alert"></div>
@@ -405,6 +404,19 @@ const THREE = Object.assign({}, THREE_NS, { OrbitControls, RoundedBoxGeometry, R
   blindTex.wrapS = blindTex.wrapT = THREE.RepeatWrapping;
   blindTex.repeat.set(3, 3);
 
+  /* Film dán kính xám đậm mờ đục (charcoal matte): nền xám than, hạt mịn,
+     vệt sáng dọc rất nhẹ để mặt film không phẳng lì như sơn đen */
+  var filmTex = canvasTex(256, 512, function (g, w, h) {
+    var grad = g.createLinearGradient(0, 0, w, 0);
+    grad.addColorStop(0, "#2c2f33"); grad.addColorStop(.38, "#34373c");
+    grad.addColorStop(.62, "#303338"); grad.addColorStop(1, "#2a2d31");
+    g.fillStyle = grad; g.fillRect(0, 0, w, h);
+    for (var i = 0; i < 5200; i++) {
+      g.fillStyle = Math.random() < .5 ? "rgba(255,255,255,.035)" : "rgba(0,0,0,.09)";
+      g.fillRect(Math.random() * w, Math.random() * h, 1.8, 1.8);
+    }
+  });
+
   /* ---------- Vật liệu & helper dựng hình ---------- */
   function M(color, rough, metal, extra) {
     var o = { color: color, roughness: rough == null ? 0.85 : rough, metalness: metal || 0 };
@@ -442,6 +454,13 @@ const THREE = Object.assign({}, THREE_NS, { OrbitControls, RoundedBoxGeometry, R
   var frostMat = M(0xffffff, 0.9, 0, {
     map: frostTex, emissive: 0xd7e4e0, emissiveMap: frostTex, emissiveIntensity: 0.14
   });
+  /* Film xám đậm dán MẶT NGOÀI kính cửa ra vào: lớp mỏng mờ đục riêng,
+     nằm ngoài tấm kính (phía hành lang) nên xoay ra ngoài phòng là thấy
+     film phủ kín kính, còn từ trong phòng kính thành khối xám đậm liền
+     với khung đen vì film chặn sáng — mặt kính phía trong vì vậy dùng
+     vân kính mờ nhuộm xám than, sáng hơn film một chút do lớp mờ khuếch tán */
+  var filmMat = M(0xffffff, 0.88, 0, { map: filmTex });
+  var doorGlassMat = M(0x4b4e51, 0.92, 0, { map: frostTex });
 
   var room = new THREE.Group(); scene.add(room);
   function add(mesh, x, y, z, parent) {
@@ -530,7 +549,8 @@ const THREE = Object.assign({}, THREE_NS, { OrbitControls, RoundedBoxGeometry, R
      Gốc nhóm ở tâm trục cuốn, mặt trước +Z, vải thả xuống -Y dài `drop`.
      Bấm vào rèm (hoặc nút điều khiển) để cuộn gọn lên ống / kéo xuống phủ kín:
      `drop` chạy giữa minDrop (cuộn gọn) và fullDrop (phủ kín), mặc định là
-     mức kéo xuống ~2/3 như phòng thật. Hai rèm độc lập trong `blinds`. */
+     mức kéo xuống ~2/3 như phòng thật. Chỉ còn rèm cửa sổ trong `blinds`
+     (cửa ra vào đã bỏ rèm, dán film xám đậm ở mặt ngoài kính). */
   var blinds = {};
   function applyBlind(b) {
     var d = b.drop;
@@ -926,8 +946,9 @@ const THREE = Object.assign({}, THREE_NS, { OrbitControls, RoundedBoxGeometry, R
   poster(artGeoTex, 0.38, 0.38, X1 - 0.028, 2.12, -1.2, -Math.PI / 2);
   poster(artArchTex, 0.38, 0.38, X1 - 0.028, 1.66, -1.2, -Math.PI / 2);
 
-  /* ---------- Cửa ra vào góc B: khung nhôm đen, kính mờ toàn phần,
-     tay nắm đen, rèm cuốn xám đậm mặt trong phủ kính kéo xuống 2/3 ---------- */
+  /* ---------- Cửa ra vào góc B: khung nhôm đen, kính mờ toàn phần dán
+     film xám đậm mờ đục ở MẶT NGOÀI (phía hành lang), tay nắm đen mặt
+     trong; không còn rèm cuốn ở cửa ---------- */
   (function door() {
     var g = new THREE.Group(); room.add(g);
     var x = -1.5, z = Z1;
@@ -938,7 +959,7 @@ const THREE = Object.assign({}, THREE_NS, { OrbitControls, RoundedBoxGeometry, R
     box(1.0, 0.08, 0.09, fm, x, 2.13, z - 0.025, g);
     box(0.92, 0.03, 0.1, fm, x, 0.015, z - 0.03, g);
     /* Cánh cửa đóng: đố + thanh ngang nhôm đen, kính mờ toàn phần ở giữa */
-    box(0.72, 1.86, 0.015, frostMat, x, 1.04, z - 0.035, g);
+    box(0.72, 1.86, 0.015, doorGlassMat, x, 1.04, z - 0.035, g);
     box(0.075, 2.04, 0.05, fm, x - 0.4, 1.04, z - 0.035, g);
     box(0.075, 2.04, 0.05, fm, x + 0.4, 1.04, z - 0.035, g);
     box(0.875, 0.09, 0.05, fm, x, 2.015, z - 0.035, g);
@@ -953,13 +974,13 @@ const THREE = Object.assign({}, THREE_NS, { OrbitControls, RoundedBoxGeometry, R
     var lever = cyl(0.011, 0.011, 0.135, MAT.black, x + 0.305, 1.055, z - 0.112, g, 12);
     lever.rotation.z = Math.PI / 2;
     cyl(0.014, 0.014, 0.014, MAT.darkMetal, x + 0.37, 0.945, z - 0.075, g, 12).rotation.x = Math.PI / 2;
-    /* Rèm cuốn trơn xám đậm dán mặt trong cửa, phủ đúng phần kính (không che
-       tay nắm), kéo xuống khoảng 2/3; vải sát kính, tay nắm nằm phía trước rèm.
-       Kéo hết xuống phủ kín kính (drop 1,84m tới thanh ngang dưới cánh cửa) */
-    blinds.door = rollerBlind(0.7, 1.32, 1.84);
-    blinds.door.group.rotation.y = Math.PI;     // mặt trước quay vào phòng (-Z)
-    blinds.door.group.position.set(x, 2.0, z - 0.045);
-    g.add(blinds.door.group);
+    /* Lớp film xám đậm dán ở MẶT NGOÀI kính (phía hành lang, +Z): tấm
+       mỏng 3mm phủ kín phần kính, mép film luồn nhẹ dưới đố/thanh ngang
+       cánh cửa nên không hở sáng ở viền. Mặt ngoài kính ở z - 0,0275,
+       film nằm ngay ngoài mặt đó (tâm z - 0,025) và vẫn lùi sau mặt
+       ngoài của khung cánh (z - 0,01) như film dán thật trong ô kính.
+       Tay nắm mặt trong giữ nguyên, không bị film che. */
+    box(0.74, 1.88, 0.003, filmMat, x, 1.04, z - 0.025, g);
   })();
 
   /* ---------- Cây lưỡi hổ cạnh cửa ra vào góc B: chậu xi măng xám mờ
@@ -1259,12 +1280,12 @@ const THREE = Object.assign({}, THREE_NS, { OrbitControls, RoundedBoxGeometry, R
 
   var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  /* ---------- Kéo rèm: bấm vào từng rèm hoặc nút "Kéo rèm ..." ----------
-     Mặc định cả hai đang kéo xuống ~2/3 (aria-pressed = true); bấm lần đầu
-     cuộn gọn lên ống, bấm nữa kéo xuống phủ kín. Hai rèm độc lập. */
+  /* ---------- Kéo rèm cửa sổ: bấm vào rèm hoặc nút "Kéo rèm cửa sổ" ----------
+     Mặc định rèm đang kéo xuống ~2/3 (aria-pressed = true); bấm lần đầu
+     cuộn gọn lên ống, bấm nữa kéo xuống phủ kín. Cửa ra vào không có rèm
+     (dán film mặt ngoài) nên không có nút/chạm kéo ở cửa. */
   var blindButtons = {
-    window: document.getElementById("btn-blind-window"),
-    door: document.getElementById("btn-blind-door")
+    window: document.getElementById("btn-blind-window")
   };
   function toggleBlind(key) {
     var b = blinds[key];
