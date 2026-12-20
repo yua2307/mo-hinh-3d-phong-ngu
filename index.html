@@ -137,11 +137,12 @@
 
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
-import * as THREE_NS from "three";
-import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import * as THREE_NS from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 const THREE = Object.assign({}, THREE_NS, { OrbitControls, RoundedBoxGeometry, RoomEnvironment });
+
 (function () {
   "use strict";
   var errBox = document.getElementById("err");
@@ -959,6 +960,129 @@ const THREE = Object.assign({}, THREE_NS, { OrbitControls, RoundedBoxGeometry, R
     blinds.door.group.rotation.y = Math.PI;     // mặt trước quay vào phòng (-Z)
     blinds.door.group.position.set(x, 2.0, z - 0.045);
     g.add(blinds.door.group);
+  })();
+
+  /* ---------- Cây lưỡi hổ góc B: chậu xi măng xám mờ Ø ~28cm, cây cao
+     tổng ~80cm, đặt trên sàn sát tường trái B–C ngay bên trái cửa ra vào
+     (phía công tắc), nép vào góc chết cạnh khung cửa nên không chắn
+     hướng mở cửa về tường phải và không chắn lối đi qua cửa ---------- */
+  (function snakePlant() {
+    var g = new THREE.Group();
+    g.position.set(X0 + 0.18, 0, Z1 - 0.23);   // tâm chậu cách tường trái 18cm
+    room.add(g);
+
+    /* Xi măng xám mờ: nền xám + hạt cát mịn + vệt loang nhẹ */
+    var cementTex = canvasTex(256, 256, function (gr, w, h) {
+      gr.fillStyle = "#8f8f8a"; gr.fillRect(0, 0, w, h);
+      for (var i = 0; i < 7000; i++) {
+        var v = 118 + Math.random() * 52 | 0;
+        gr.fillStyle = "rgba(" + v + "," + v + "," + (v - 4) + ",.35)";
+        gr.fillRect(Math.random() * w, Math.random() * h, 1.8, 1.8);
+      }
+      for (var s = 0; s < 22; s++) {
+        gr.strokeStyle = Math.random() < .5 ? "rgba(105,105,100,.16)" : "rgba(176,176,168,.14)";
+        gr.lineWidth = 3 + Math.random() * 9;
+        var x = Math.random() * w;
+        gr.beginPath(); gr.moveTo(x, -8);
+        gr.bezierCurveTo(x + 8, h * .35, x - 8, h * .65, x + 4, h + 8);
+        gr.stroke();
+      }
+    });
+    cementTex.wrapS = cementTex.wrapT = THREE.RepeatWrapping;
+    cementTex.repeat.set(3, 1);
+    var cementMat = M(0xffffff, 0.96, 0, { map: cementTex });
+    var cementDark = M(0x7c7c77, 0.97);
+
+    /* Đĩa hứng + thân chậu thuôn + gờ miệng chậu (Ø miệng 28cm, cao ~30cm) */
+    cyl(0.15, 0.125, 0.026, cementDark, 0, 0.013, 0, g, 36);
+    cyl(0.14, 0.107, 0.262, cementMat, 0, 0.157, 0, g, 36);
+    cyl(0.145, 0.14, 0.036, cementMat, 0, 0.284, 0, g, 36);
+    /* Mặt đất nâu sẫm + vài viên sỏi nhỏ */
+    cyl(0.128, 0.128, 0.02, M(0x3a2c20, 1), 0, 0.296, 0, g, 32);
+    [[-0.07, 0.04], [0.055, 0.075], [0.085, -0.045], [-0.045, -0.08], [0.01, -0.095], [-0.095, -0.015]]
+      .forEach(function (p, i) {
+        var pebble = add(new THREE.Mesh(new THREE.SphereGeometry(0.011 + (i % 3) * 0.003, 10, 8),
+          M(i % 2 ? 0xa79c8d : 0x8b857c, 0.95)), p[0], 0.308, p[1], g);
+        pebble.scale.y = 0.55;
+      });
+
+    /* Lá lưỡi hổ: xanh đậm vân ngang nhạt, viền vàng nhạt hai mép */
+    var leafTex = canvasTex(128, 256, function (gr, w, h) {
+      var grad = gr.createLinearGradient(0, 0, w, 0);
+      grad.addColorStop(0, "#d9c87e"); grad.addColorStop(.09, "#cdbd72");
+      grad.addColorStop(.16, "#2f5c34"); grad.addColorStop(.5, "#38683a");
+      grad.addColorStop(.84, "#2f5c34"); grad.addColorStop(.91, "#cdbd72");
+      grad.addColorStop(1, "#d9c87e");
+      gr.fillStyle = grad; gr.fillRect(0, 0, w, h);
+      for (var y = 6; y < h; y += 13 + Math.random() * 12) {   // vân ngang loang
+        gr.strokeStyle = "rgba(148,190,128," + (0.13 + Math.random() * 0.2) + ")";
+        gr.lineWidth = 3 + Math.random() * 6;
+        gr.beginPath(); gr.moveTo(w * .1, y);
+        gr.bezierCurveTo(w * .35, y - 5, w * .65, y + 5, w * .9, y - 2);
+        gr.stroke();
+      }
+      for (var i = 0; i < 900; i++) {
+        gr.fillStyle = Math.random() < .5 ? "rgba(190,220,160,.12)" : "rgba(18,44,24,.16)";
+        gr.fillRect(w * .12 + Math.random() * w * .76, Math.random() * h, 2, 3);
+      }
+    });
+    var leafMat = M(0xffffff, 0.62, 0, { map: leafTex, side: THREE.DoubleSide });
+
+    /* Một lá dáng kiếm: hẹp ở gốc, rộng nhất ở 1/4 chiều dài rồi thuôn
+       nhọn dần tới đầu; mặt lá gập rãnh chữ V nhẹ, cong ngả rất ít */
+    function leafGeometry(height, width) {
+      var rows = 12, cols = [-1, -0.5, 0, 0.5, 1];
+      var pos = [], uv = [], idx = [];
+      for (var r = 0; r <= rows; r++) {
+        var t = r / rows;
+        var profile = t < 0.25 ? 0.45 + 2.2 * t
+          : Math.pow(1 - (t - 0.25) / 0.75, 0.72);
+        var halfW = width / 2 * profile;
+        var bend = -0.035 * height * t * t;
+        for (var c = 0; c < cols.length; c++) {
+          var u = cols[c];
+          var ridge = (1 - Math.abs(u)) * 0.011 - Math.abs(u) * 0.004;
+          pos.push(u * halfW, t * height, bend + ridge * profile);
+          uv.push((u + 1) / 2, t);
+        }
+      }
+      for (var rr = 0; rr < rows; rr++) {
+        for (var cc = 0; cc < cols.length - 1; cc++) {
+          var a = rr * cols.length + cc, b = a + 1, d = a + cols.length, e = d + 1;
+          idx.push(a, d, b, b, d, e);
+        }
+      }
+      var geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    /* Cụm 15 lá: lõi cao nhất chạm mốc ~80cm, vòng ngoài thấp dần,
+       nghiêng ra ngoài rất nhẹ để dáng vẫn đứng thẳng */
+    var leaves = [
+      // [góc quanh chậu°, lệch tâm m, cao lá m, rộng lá m, nghiêng°, xoay mặt lá°]
+      [15, 0.0, 0.51, 0.062, 1, 25], [150, 0.018, 0.49, 0.058, 3, 95], [265, 0.02, 0.47, 0.06, 3, -35],
+      [35, 0.045, 0.44, 0.056, 5, 60], [95, 0.045, 0.46, 0.055, 6, -15], [155, 0.045, 0.42, 0.057, 5, 110],
+      [215, 0.045, 0.45, 0.055, 6, 40], [275, 0.045, 0.43, 0.056, 5, -70], [335, 0.045, 0.44, 0.054, 6, 80],
+      [5, 0.062, 0.37, 0.05, 7, -50], [65, 0.062, 0.39, 0.052, 8, 15], [125, 0.062, 0.35, 0.05, 7, 130],
+      [185, 0.062, 0.38, 0.051, 8, -95], [245, 0.062, 0.36, 0.05, 7, 55], [305, 0.062, 0.38, 0.052, 8, -20]
+    ];
+    leaves.forEach(function (spec) {
+      var azimuth = spec[0] * Math.PI / 180;
+      var holder = new THREE.Group();
+      holder.position.set(Math.sin(azimuth) * spec[1], 0.29, Math.cos(azimuth) * spec[1]);
+      holder.rotation.y = azimuth;
+      g.add(holder);
+      var leaf = new THREE.Mesh(leafGeometry(spec[2], spec[3]), leafMat);
+      leaf.rotation.order = "YXZ";
+      leaf.rotation.y = spec[5] * Math.PI / 180;
+      leaf.rotation.x = spec[4] * Math.PI / 180;
+      leaf.castShadow = true; leaf.receiveShadow = true;
+      holder.add(leaf);
+    });
   })();
 
   /* Đèn trần ốp trần */
