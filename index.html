@@ -962,13 +962,16 @@ const THREE = Object.assign({}, THREE_NS, { OrbitControls, RoundedBoxGeometry, R
     g.add(blinds.door.group);
   })();
 
-  /* ---------- Cây lưỡi hổ góc B: chậu xi măng xám mờ Ø ~28cm, cây cao
-     tổng ~80cm, đặt trên sàn sát tường trái B–C ngay bên trái cửa ra vào
-     (phía công tắc), nép vào góc chết cạnh khung cửa nên không chắn
-     hướng mở cửa về tường phải và không chắn lối đi qua cửa ---------- */
+  /* ---------- Cây lưỡi hổ cạnh cửa ra vào góc B: chậu xi măng xám mờ
+     Ø ~28cm, cây cao tổng ~80cm, đặt trên sàn sát bức tường có cửa, ở
+     phía bên kia của cửa so với góc B — phía tay nắm/công tắc. Bản lề nằm
+     phía góc B nên cánh cửa mở quét về tường B–C, cây đứng ngoài hướng mở
+     đó và ngoài ô cửa nên không chắn lối đi qua cửa ---------- */
   (function snakePlant() {
     var g = new THREE.Group();
-    g.position.set(X0 + 0.18, 0, Z1 - 0.23);   // tâm chậu cách tường trái 18cm
+    /* Cửa tâm x = -1,5, mép khung phía tay nắm ở x = -1,0: tâm chậu x = -0,8
+       chừa 5cm tới khung; z cách tường cửa 18cm để đĩa hứng Ø30cm sát phào */
+    g.position.set(-0.8, 0, Z1 - 0.18);
     room.add(g);
 
     /* Xi măng xám mờ: nền xám + hạt cát mịn + vệt loang nhẹ */
